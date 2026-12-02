@@ -2,7 +2,10 @@ const IMAP_BRIDGE_URL = "http://127.0.0.1:5000/api/otp";
 
 let activeList = [];
 let isMonitoring = false;
+let isPolling = false;
 let monitorInterval = null;
+let monitorSessionId = 0;
+let currentAbortController = null;
 let savedPasswordVal = "";
 
 const inputCount = document.getElementById("input-count");
@@ -42,7 +45,6 @@ if (btnTogglePanel) {
   };
 }
 
-// Membaca daftar akun dari file akun.txt di folder ekstensi
 async function loadAccountsFile() {
   try {
     const res = await fetch(chrome.runtime.getURL("akun.txt"));
@@ -154,7 +156,6 @@ if (btnEditPassword && btnSavePassword && inputPassword) {
   };
 }
 
-// Injeksi Form Email & Sandi Pada Tab
 function injectEmailContent(emailVal, passwordVal) {
   const setNativeValue = (element, value) => {
     const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
@@ -168,12 +169,17 @@ function injectEmailContent(emailVal, passwordVal) {
     } else {
       element.value = value;
     }
+
+    if (element._valueTracker) {
+      element._valueTracker.setValue("");
+    }
+
     element.dispatchEvent(new Event("input", { bubbles: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
     element.dispatchEvent(new Event("blur", { bubbles: true }));
   };
 
-  const targetEl = 
+  let targetEl =
     document.querySelector('input[name="email"]') ||
     document.querySelector('input[autocomplete*="username webauthn"]') ||
     document.querySelector('input[type="email"]') ||
@@ -185,6 +191,38 @@ function injectEmailContent(emailVal, passwordVal) {
     document.querySelector('input[type="tel"]') ||
     document.querySelector('input[name="reg_email__"]');
 
+  if (!targetEl) {
+    const visibleInputs = Array.from(document.querySelectorAll("input")).filter((el) => {
+      if (el.readOnly || el.disabled) return false;
+      const t = (el.type || "text").toLowerCase();
+      if (["hidden", "submit", "button", "checkbox", "radio", "password", "file", "image", "reset"].includes(t)) {
+        return false;
+      }
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && el.offsetParent !== null;
+    });
+
+    targetEl =
+      visibleInputs.find((el) => {
+        const labelEl = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+        const labelText = (
+          labelEl?.textContent ||
+          el.getAttribute("placeholder") ||
+          el.getAttribute("aria-label") ||
+          ""
+        ).toLowerCase();
+        return /email|e-mail|surel|mobile|phone|ponsel|nomor|username|pengguna|kontak|contact/.test(labelText);
+      }) ||
+      visibleInputs.find(
+        (el) =>
+          el.getAttribute("dir") === "ltr" &&
+          el.getAttribute("inputmode") === "text" &&
+          el.getAttribute("autocomplete") === "off"
+      ) ||
+      visibleInputs[0] ||
+      null;
+  }
+
   let injected = false;
   if (targetEl) {
     targetEl.focus();
@@ -192,7 +230,7 @@ function injectEmailContent(emailVal, passwordVal) {
     injected = true;
   }
 
-  const passwordEl = 
+  const passwordEl =
     document.querySelector('input[name="password"]') ||
     document.querySelector('input[type="password"]');
 
@@ -200,7 +238,7 @@ function injectEmailContent(emailVal, passwordVal) {
     passwordEl.focus();
     setNativeValue(passwordEl, passwordVal);
 
-    const loginBtn = 
+    const loginBtn =
       document.querySelector('div[role="button"][aria-label="Log in"]') ||
       document.querySelector('button[type="submit"]');
 
@@ -212,7 +250,6 @@ function injectEmailContent(emailVal, passwordVal) {
   return injected;
 }
 
-// Injeksi Form OTP Pada Tab
 function injectOtpContent(otpVal) {
   const setNativeValue = (element, value) => {
     const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
@@ -226,18 +263,45 @@ function injectOtpContent(otpVal) {
     } else {
       element.value = value;
     }
+
+    if (element._valueTracker) {
+      element._valueTracker.setValue("");
+    }
+
     element.dispatchEvent(new Event("input", { bubbles: true }));
     element.dispatchEvent(new Event("change", { bubbles: true }));
     element.dispatchEvent(new Event("blur", { bubbles: true }));
   };
 
-  const targetEl = 
+  let targetEl =
     document.querySelector('input[autocomplete="one-time-code"]') ||
     document.querySelector('input[aria-label="Confirmation code"]') ||
     document.querySelector('input[aria-label*="Confirmation" i]') ||
     document.querySelector('input[aria-label*="kode" i]') ||
     document.querySelector('input[inputmode="numeric"]') ||
     document.querySelector('input[maxlength="6"]');
+
+  if (!targetEl) {
+    const visibleInputs = Array.from(document.querySelectorAll("input")).filter((el) => {
+      if (el.readOnly || el.disabled) return false;
+      const t = (el.type || "text").toLowerCase();
+      if (["hidden", "submit", "button", "checkbox", "radio", "password", "file", "image", "reset"].includes(t)) {
+        return false;
+      }
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && el.offsetParent !== null;
+    });
+
+    targetEl =
+      visibleInputs.find(
+        (el) =>
+          el.getAttribute("dir") === "ltr" &&
+          el.getAttribute("inputmode") === "text" &&
+          el.getAttribute("autocomplete") === "off"
+      ) ||
+      visibleInputs[0] ||
+      null;
+  }
 
   if (targetEl) {
     targetEl.focus();
@@ -247,7 +311,6 @@ function injectOtpContent(otpVal) {
   return false;
 }
 
-// Injeksi Penuh Pendaftaran Akun Instagram (Formulir Lengkap)
 async function fillCreateIgFormContent(emailVal, passwordVal) {
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 
@@ -293,29 +356,27 @@ async function fillCreateIgFormContent(emailVal, passwordVal) {
   };
 
   const fill = (el, val) => {
-    if (!el) return;
+    if (!el || typeof val !== "string") return;
     try {
       el.focus();
-      if (typeof el.select === "function") el.select();
-      try {
-        document.execCommand("selectAll", false, null);
-      } catch (err) {}
-      let ok = false;
-      try {
-        ok = document.execCommand("insertText", false, val);
-      } catch (err) {}
-      if (!ok || el.value !== val) {
-        const proto = Object.getPrototypeOf(el);
-        const st =
-          Object.getOwnPropertyDescriptor(proto, "value")?.set ||
-          Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
-        if (st) {
-          st.call(el, val);
-        } else {
-          el.value = val;
-        }
-        el.dispatchEvent(new Event("input", { bubbles: true }));
+      const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+      const prototype = Object.getPrototypeOf(el);
+      const prototypeValueSetter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+
+      if (prototypeValueSetter && valueSetter !== prototypeValueSetter) {
+        prototypeValueSetter.call(el, val);
+      } else if (valueSetter) {
+        valueSetter.call(el, val);
+      } else {
+        el.value = val;
       }
+
+      const tracker = el._valueTracker;
+      if (tracker) {
+        tracker.setValue("");
+      }
+
+      el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
       el.dispatchEvent(new Event("blur", { bubbles: true }));
     } catch (err) {}
@@ -329,25 +390,44 @@ async function fillCreateIgFormContent(emailVal, passwordVal) {
   const usr = `${fName.toLowerCase()}_${lName.toLowerCase()}_${rndHex}${rndNum}`;
 
   const inps = Array.from(document.querySelectorAll("input")).filter((i) => {
+    if (i.closest("#floating-cookie-hud") || i.id === "cookieOutput" || i.readOnly) {
+      return false;
+    }
     const t = (i.type || "text").toLowerCase();
     return !["hidden", "submit", "button", "checkbox", "radio"].includes(t);
   });
 
-  const elPw = inps.find((i) => i.type === "password") || inps[1];
+  const elPw =
+    document.querySelector('input[name="password"]') ||
+    inps.find((i) => i.type === "password") ||
+    inps[1];
+
   const elUn =
+    document.querySelector('input[name="username"]') ||
     inps.find(
       (i) =>
         i.type === "search" ||
-        /username/i.test(i.name || i.placeholder || i.getAttribute("aria-label") || "")
-    ) || inps[inps.length - 1];
+        /username|pengguna/i.test(i.name || i.placeholder || i.getAttribute("aria-label") || "")
+    ) ||
+    inps[inps.length - 1];
+
   const rem = inps.filter((i) => i !== elPw && i !== elUn);
+
   const elEm =
+    document.querySelector('input[name="emailOrPhone"]') ||
+    document.querySelector('input[name="email"]') ||
     rem.find((i) =>
-      /mobile|email|phone/i.test(i.name || i.placeholder || i.getAttribute("aria-label") || "")
+      /mobile|email|phone|ponsel/i.test(i.name || i.placeholder || i.getAttribute("aria-label") || "")
     ) ||
     rem[0] ||
     inps[0];
-  const elNm = rem.find((i) => i !== elEm) || rem[1] || inps[2];
+
+  const elNm =
+    document.querySelector('input[name="fullName"]') ||
+    rem.find((i) => i !== elEm && /name|nama/i.test(i.name || i.placeholder || i.getAttribute("aria-label") || "")) ||
+    rem.find((i) => i !== elEm) ||
+    rem[1] ||
+    inps[2];
 
   fill(elEm, emailVal);
   if (passwordVal) {
@@ -432,7 +512,6 @@ async function fillCreateIgFormContent(emailVal, passwordVal) {
   return { email: emailVal, fullName, username: usr };
 }
 
-// Ekstraksi Username Instagram Pada Tab DOM
 function extractUsernameContent() {
   const anchor = [...document.querySelectorAll('a[href^="/"]')].find((a) =>
     a.querySelector('img[alt*="profile picture" i], img[alt*="foto profil" i]')
@@ -446,7 +525,6 @@ function extractUsernameContent() {
   return null;
 }
 
-// Eksekusi Batch Injeksi Email dan Sandi ke Semua Tab
 btnInjectEmail.onclick = async () => {
   if (activeList.length === 0) {
     alert("Belum ada email yang di-generate atau di-import.");
@@ -508,7 +586,6 @@ btnInjectEmail.onclick = async () => {
   monitorStatus.style.color = "#42b72a";
 };
 
-// Eksekusi Tombol CREATE IG (Formulir Penuh)
 if (btnCreateIg) {
   btnCreateIg.onclick = async () => {
     if (activeList.length === 0) {
@@ -573,7 +650,6 @@ if (btnCreateIg) {
   };
 }
 
-// Eksekusi Batch Injeksi OTP ke Semua Tab Sesuai Mapping
 btnInjectOtp.onclick = async () => {
   if (activeList.length === 0) {
     alert("Belum ada email di daftar pantauan.");
@@ -644,7 +720,6 @@ btnInjectOtp.onclick = async () => {
   monitorStatus.style.color = "#42b72a";
 };
 
-// Eksekusi Grab Username Instagram + Email Mapping ke Penampungan
 if (btnGrabUsername) {
   btnGrabUsername.onclick = async () => {
     const storage = await chrome.storage.local.get(["tabEmailMap", "saved_ig_usernames"]);
@@ -707,68 +782,128 @@ if (btnGrabUsername) {
   };
 }
 
-// Polling OTP via IMAP Bridge Batch (Serempak dalam 1 permintaan)
 async function pollEmails() {
-  if (!isMonitoring || activeList.length === 0) return;
+  if (!isMonitoring || activeList.length === 0 || isPolling) return;
+  isPolling = true;
+  const sessionAtStart = monitorSessionId;
 
-  // Kelompokkan target berdasarkan akun utama (biasanya 1 akun Gmail utama)
-  const groups = {};
-  activeList.forEach((item, index) => {
-    const key = `${item.mainEmail}:::${item.appPassword}`;
-    if (!groups[key]) {
-      groups[key] = {
-        mainEmail: item.mainEmail,
-        appPassword: item.appPassword,
-        items: []
-      };
-    }
-    groups[key].items.push({
-      email: item.email,
-      index: index
-    });
-  });
+  const controller = new AbortController();
+  currentAbortController = controller;
 
-  for (const key in groups) {
-    if (!isMonitoring) break;
-    const group = groups[key];
+  try {
+    const storage = await chrome.storage.local.get(["seen_otp_uids"]);
+    const seenOtpUids = new Set(storage.seen_otp_uids || []);
+    let seenChanged = false;
 
-    try {
-      const res = await fetch("http://127.0.0.1:5000/api/otp/batch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          main: group.mainEmail,
-          pass: group.appPassword,
-          targets: group.items.map((it) => it.email)
-        })
+    const groups = {};
+    activeList.forEach((item, index) => {
+      const key = `${item.mainEmail}:::${item.appPassword}`;
+      if (!groups[key]) {
+        groups[key] = {
+          mainEmail: item.mainEmail,
+          appPassword: item.appPassword,
+          items: []
+        };
+      }
+      groups[key].items.push({
+        email: item.email,
+        index: index
       });
+    });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.success && data.results) {
-          group.items.forEach((it) => {
-            const target = activeList[it.index];
-            const found = data.results[it.email.toLowerCase()];
-            if (found && found.otp) {
-              if (!target.otp || found.msg_id !== target.lastMessageId) {
-                target.otp = found.otp;
-                target.lastMessageId = found.msg_id;
+    for (const key in groups) {
+      if (!isMonitoring || sessionAtStart !== monitorSessionId) break;
+      const group = groups[key];
 
-                const cell = document.getElementById(`otp-${it.index}`);
-                if (cell) {
-                  cell.innerHTML = `${found.otp} <span style="font-size: 10px; color: #1877f2; font-weight: normal;">(Baru)</span>`;
+      try {
+        const res = await fetch("http://127.0.0.1:5000/api/otp/batch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            main: group.mainEmail,
+            pass: group.appPassword,
+            targets: group.items.map((it) => it.email)
+          })
+        });
+
+        if (!isMonitoring || sessionAtStart !== monitorSessionId) break;
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.success && data.results) {
+            group.items.forEach((it) => {
+              const target = activeList[it.index];
+              if (!target) return;
+              const found = data.results[it.email.toLowerCase()];
+              const uidKey = found && found.msg_id ? `${group.mainEmail.toLowerCase()}::${found.msg_id}` : null;
+
+              if (!target.isInitialized) {
+                target.isInitialized = true;
+                if (found && found.msg_id) {
+                  const currentUid = parseInt(found.msg_id, 10);
+                  target.lastMessageId = currentUid;
+                  if (
+                    found.otp &&
+                    uidKey &&
+                    !seenOtpUids.has(uidKey) &&
+                    typeof found.age_seconds === "number" &&
+                    found.age_seconds <= 300
+                  ) {
+                    target.otp = found.otp;
+                    seenOtpUids.add(uidKey);
+                    seenChanged = true;
+                    const cell = document.getElementById(`otp-${it.index}`);
+                    if (cell) {
+                      cell.innerHTML = `${found.otp} <span style="font-size: 10px; color: #1877f2; font-weight: normal;">(Baru)</span>`;
+                    }
+                  }
+                } else {
+                  target.lastMessageId = 0;
+                }
+                return;
+              }
+
+              if (found && found.otp && found.msg_id) {
+                const currentUid = parseInt(found.msg_id, 10);
+                const lastUid = target.lastMessageId || 0;
+
+                if (currentUid > lastUid) {
+                  target.lastMessageId = currentUid;
+                  if (uidKey && !seenOtpUids.has(uidKey)) {
+                    target.otp = found.otp;
+                    seenOtpUids.add(uidKey);
+                    seenChanged = true;
+
+                    const cell = document.getElementById(`otp-${it.index}`);
+                    if (cell) {
+                      cell.innerHTML = `${found.otp} <span style="font-size: 10px; color: #1877f2; font-weight: normal;">(Baru)</span>`;
+                    }
+                  }
                 }
               }
-            }
-          });
+            });
+          }
         }
-      }
-    } catch (e) {}
+      } catch (e) {}
+    }
+
+    if (seenChanged) {
+      const trimmed = Array.from(seenOtpUids).slice(-300);
+      await chrome.storage.local.set({ seen_otp_uids: trimmed });
+    }
+  } finally {
+    if (currentAbortController === controller) {
+      currentAbortController = null;
+    }
+    isPolling = false;
   }
 }
 
 function startMonitoring() {
+  monitorSessionId++;
   isMonitoring = true;
+  isPolling = false;
   btnStop.style.display = "inline-block";
   btnGenerate.disabled = true;
   monitorStatus.innerText = "Memantau...";
@@ -779,8 +914,16 @@ function startMonitoring() {
 }
 
 function stopMonitoring() {
+  monitorSessionId++;
   isMonitoring = false;
+  isPolling = false;
   clearInterval(monitorInterval);
+  if (currentAbortController) {
+    try {
+      currentAbortController.abort();
+    } catch (e) {}
+    currentAbortController = null;
+  }
   btnStop.style.display = "none";
   btnGenerate.disabled = false;
   monitorStatus.innerText = "Dihentikan";
@@ -826,7 +969,6 @@ function saveSingleEmail(email, buttonEl) {
   });
 }
 
-// Generator Gmail Sub-Addressing Unik dan Anti-Duplikat
 btnGenerate.onclick = async () => {
   const count = parseInt(inputCount.value, 10);
   if (isNaN(count) || count <= 0) return;
