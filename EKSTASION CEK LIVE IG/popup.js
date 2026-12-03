@@ -180,10 +180,10 @@ function render3D() {
   const craniumContour = [
     [0, -135, 15],
     [32, -132, 12], [58, -118, 5], [78, -90, -5],
-    [86, -60, 0], [74, -38, 12], [62, -30, 20],   // Cekungan pelipis (Temporal Inset)
-    [88, -12, 28], [82, 14, 38], [66, 28, 42],    // Tonjolan tulang pipi (Zygomatic Arch)
-    [48, 32, 45], [44, 46, 42], [42, 60, 28],     // Rahang samping bawah
-    [24, 76, 40], [0, 80, 46],                    // Dagu tengah
+    [86, -60, 0], [74, -38, 12], [62, -30, 20],
+    [88, -12, 28], [82, 14, 38], [66, 28, 42],
+    [48, 32, 45], [44, 46, 42], [42, 60, 28],
+    [24, 76, 40], [0, 80, 46],
     [-24, 76, 40], [-42, 60, 28], [-44, 46, 42],
     [-48, 32, 45], [-66, 28, 42], [-82, 14, 38], [-88, -12, 28],
     [-62, -30, 20], [-74, -38, 12], [-86, -60, 0],
@@ -258,11 +258,9 @@ function render3D() {
   ctx.stroke();
 
   // --- Deretan Gigi & Rahang Tengkorak (Teeth & Jaw Alignment) ---
-  // Garis Pemisah Bibir / Oklusi Gigi
   drawPath([[-36, 42, 40], [36, 42, 40]], false);
   ctx.stroke();
 
-  // Gigi Atas & Bawah
   const toothLines = [
     [[-26, 32, 43], [-26, 52, 40]],
     [[-16, 30, 47], [-16, 54, 43]],
@@ -276,7 +274,6 @@ function render3D() {
     ctx.stroke();
   });
 
-  // Batas Rahang Atas & Dagu Bawah
   drawPath([[-36, 28, 44], [0, 26, 52], [36, 28, 44]], false);
   ctx.stroke();
   drawPath([[-28, 56, 40], [0, 58, 46], [28, 56, 40]], false);
@@ -290,13 +287,11 @@ function render3D() {
   [leftPupil, rightPupil].forEach(eye => {
     if (eye.scale > 0) {
       ctx.save();
-      // Flare Luar
       ctx.beginPath();
       ctx.arc(eye.x, eye.y, eyeR * 2.2, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255, 70, 0, 0.45)';
       ctx.fill();
 
-      // Inti Api Emas Menyala
       ctx.beginPath();
       ctx.arc(eye.x, eye.y, eyeR, 0, Math.PI * 2);
       ctx.fillStyle = isScanning ? '#ffffff' : '#ffea00';
@@ -315,20 +310,175 @@ function render3D() {
 render3D();
 
 // ==========================================
-// 2. LOGIKA VALIDASI AKUN INSTAGRAM
+// 2. LOGIKA VALIDASI AKUN INSTAGRAM & CONVERT UID
 // ==========================================
 const inputData = document.getElementById('inputData');
 const outputData = document.getElementById('outputData');
 const startBtn = document.getElementById('startBtn');
+const convertBtn = document.getElementById('convertBtn');
 const copyBtn = document.getElementById('copyBtn');
 const statusInfo = document.getElementById('statusInfo');
 const liveCounter = document.getElementById('liveCounter');
 
-function extractUsername(line) {
-  const clean = line.trim();
+const targetPasswordInput = document.getElementById('targetPasswordInput');
+const passwordLockBtn = document.getElementById('passwordLockBtn');
+const passwordLockStatus = document.getElementById('passwordLockStatus');
+
+let savedTargetPassword = '';
+let isPasswordLocked = false;
+
+// Cegah kotak output diklik/difokuskan
+outputData.addEventListener('mousedown', (e) => e.preventDefault());
+outputData.addEventListener('focus', () => outputData.blur());
+
+function updateOutputSafely(newValue) {
+  const prevScrollTop = outputData.scrollTop;
+  outputData.value = newValue;
+  outputData.scrollTop = prevScrollTop;
+}
+
+function applyPasswordUiState(locked, passwordValue) {
+  isPasswordLocked = locked;
+  savedTargetPassword = passwordValue || '';
+  targetPasswordInput.value = savedTargetPassword;
+  targetPasswordInput.readOnly = locked;
+
+  if (locked) {
+    passwordLockStatus.textContent = 'TERKUNCI';
+    passwordLockStatus.classList.add('locked');
+    passwordLockBtn.textContent = 'RESET';
+    passwordLockBtn.classList.add('is-reset');
+  } else {
+    passwordLockStatus.textContent = 'BELUM DIATUR';
+    passwordLockStatus.classList.remove('locked');
+    passwordLockBtn.textContent = 'KUNCI';
+    passwordLockBtn.classList.remove('is-reset');
+  }
+}
+
+chrome.storage.local.get(['target_default_password'], (res) => {
+  const stored = res.target_default_password || '';
+  if (stored) {
+    applyPasswordUiState(true, stored);
+  } else {
+    applyPasswordUiState(false, '');
+  }
+});
+
+passwordLockBtn.addEventListener('click', () => {
+  if (isPasswordLocked) {
+    chrome.storage.local.remove('target_default_password', () => {
+      applyPasswordUiState(false, '');
+      targetPasswordInput.focus();
+      statusInfo.textContent = 'STATUS: SANDI DIRESET';
+    });
+  } else {
+    const val = targetPasswordInput.value;
+    if (!val) {
+      statusInfo.textContent = 'STATUS: ISI SANDI DULU!';
+      targetPasswordInput.focus();
+      return;
+    }
+    chrome.storage.local.set({ target_default_password: val }, () => {
+      applyPasswordUiState(true, val);
+      statusInfo.textContent = 'STATUS: SANDI TERKUNCI';
+    });
+  }
+});
+
+function extractUidFromCookies(cookieStr) {
+  if (!cookieStr) return null;
+  const dsMatch = cookieStr.match(/\bds_user_id=(\d+)/i);
+  if (dsMatch) return dsMatch[1];
+  const sessMatch = cookieStr.match(/\bsessionid=(\d+)(?:%3A|:)/i);
+  if (sessMatch) return sessMatch[1];
+  return null;
+}
+
+function parseAccountLine(rawLine) {
+  const clean = rawLine.trim();
   if (!clean) return null;
-  const tokens = clean.split(/[\s|,]+/);
-  return tokens.length > 0 && tokens[0] ? tokens[0].replace(/^@/, '').trim() : null;
+
+  let username = null;
+  let uid = null;
+  let password = null;
+  let cookies = null;
+
+  const hasCookiePair = /(?:ds_user_id|sessionid|csrftoken|mid|ig_did|datr)=/i.test(clean);
+
+  if (clean.includes('|')) {
+    const parts = clean.split('|').map((p) => p.trim()).filter(Boolean);
+    const cookieIdx = parts.findIndex((p) => /(?:ds_user_id|sessionid|csrftoken|mid)=/i.test(p));
+
+    if (cookieIdx !== -1) {
+      cookies = parts[cookieIdx];
+      uid = extractUidFromCookies(cookies);
+      const beforeCookie = parts.slice(0, cookieIdx);
+      if (beforeCookie.length >= 1) {
+        if (/^\d+$/.test(beforeCookie[0])) {
+          uid = uid || beforeCookie[0];
+        } else {
+          username = beforeCookie[0].replace(/^@/, '').trim();
+        }
+      }
+      if (beforeCookie.length >= 2) {
+        if (/^\d+$/.test(beforeCookie[1]) && !uid) {
+          uid = beforeCookie[1];
+        } else {
+          password = beforeCookie[1];
+        }
+      }
+    } else {
+      if (/^\d+$/.test(parts[0])) {
+        uid = parts[0];
+      } else {
+        username = parts[0].replace(/^@/, '').trim();
+      }
+      if (parts[1] && /^\d+$/.test(parts[1]) && !uid) {
+        uid = parts[1];
+      } else if (parts[1]) {
+        password = parts[1];
+      }
+    }
+  } else if (hasCookiePair) {
+    const cookieStartMatch = clean.match(/(?:^|[\s,])((?:mid|ig_did|datr|csrftoken|ds_user_id|sessionid|rur|wd|dpr|ps_l|ps_n)=.+)$/i);
+    if (cookieStartMatch) {
+      cookies = cookieStartMatch[1].trim();
+      uid = extractUidFromCookies(cookies);
+      const prefix = clean.slice(0, cookieStartMatch.index).trim();
+      if (prefix) {
+        const prefixTokens = prefix.split(/[\s,]+/).filter(Boolean);
+        for (const tok of prefixTokens) {
+          if (/^\d+$/.test(tok)) {
+            uid = uid || tok;
+          } else if (!username) {
+            username = tok.replace(/^@/, '').trim();
+          } else if (!password) {
+            password = tok;
+          }
+        }
+      }
+    } else {
+      cookies = clean;
+      uid = extractUidFromCookies(cookies);
+    }
+  } else {
+    const tokens = clean.split(/[\s,]+/).filter(Boolean);
+    if (tokens.length > 0) {
+      if (/^\d+$/.test(tokens[0])) {
+        uid = tokens[0];
+      } else {
+        username = tokens[0].replace(/^@/, '').trim();
+      }
+      if (tokens[1] && /^\d+$/.test(tokens[1]) && !uid) {
+        uid = tokens[1];
+      } else if (tokens[1]) {
+        password = tokens[1];
+      }
+    }
+  }
+
+  return { username, uid, password, cookies, raw: clean };
 }
 
 async function isInstagramLive(username) {
@@ -365,11 +515,9 @@ async function isInstagramLive(username) {
     const html = await response.text();
     const lowerHtml = html.toLowerCase();
 
-    // 1. Ekstraksi <title>
     const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     const title = titleMatch ? titleMatch[1].trim().toLowerCase() : '';
 
-    // Deteksi halaman error berdasarkan judul halaman
     const isDeadTitle =
       title.includes('page not found') ||
       title.includes('halaman tidak ditemukan') ||
@@ -384,7 +532,6 @@ async function isInstagramLive(username) {
       return false;
     }
 
-    // 2. Deteksi teks error di luar tag <script>
     const cleanBody = html.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '').toLowerCase();
     const isDeadBody =
       cleanBody.includes('page not found') ||
@@ -398,7 +545,6 @@ async function isInstagramLive(username) {
       return false;
     }
 
-    // 3. Verifikasi konfirmasi profil aktif
     const hasUserInTitle =
       title.includes(`@${cleanUser}`) ||
       title.includes(`(${cleanUser})`) ||
@@ -427,6 +573,186 @@ async function isInstagramLive(username) {
   }
 }
 
+async function getOrCreateIgTab() {
+  const tabs = await chrome.tabs.query({ url: '*://*.instagram.com/*' });
+  const existing = tabs.find(t => t.id && t.url && t.url.startsWith('https://www.instagram.com/'));
+  if (existing) {
+    return { tabId: existing.id, createdByUs: false };
+  }
+
+  const created = await chrome.tabs.create({ url: 'https://www.instagram.com/', active: false });
+  await new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      chrome.tabs.onUpdated.removeListener(listener);
+      resolve();
+    };
+    const listener = (tabId, changeInfo) => {
+      if (tabId === created.id && changeInfo.status === 'complete') {
+        setTimeout(finish, 800);
+      }
+    };
+    chrome.tabs.onUpdated.addListener(listener);
+    setTimeout(finish, 12000);
+  });
+
+  return { tabId: created.id, createdByUs: true };
+}
+
+function resolveUidInPageContext(cleanUid) {
+  return (async () => {
+    let username = '';
+    let lastStatus = 0;
+    let rateLimited = false;
+
+    const csrf = document.cookie.match(/csrftoken=([^;]+)/)?.[1] || '';
+    const reqH = {
+      'x-ig-app-id': '936619743392459',
+      'x-asbd-id': '129477',
+      'x-requested-with': 'XMLHttpRequest'
+    };
+    if (csrf) reqH['x-csrftoken'] = csrf;
+
+    let lsd = '', dtsg = '';
+    try { lsd = window.require('LSD')?.token || ''; } catch (e) {}
+    try { dtsg = window.require('DTSGInitialData')?.token || window.require('DTSGInitData')?.token || ''; } catch (e) {}
+
+    if (!lsd || !dtsg) {
+      const h = document.documentElement.innerHTML || '';
+      if (!lsd) {
+        const lm = h.match(/"LSD",\[\],\{"token":"([^"]+)"\}/);
+        if (lm && lm[1]) lsd = lm[1];
+      }
+      if (!dtsg) {
+        const dm = h.match(/"DTSGInitialData",\[\],\{"token":"([^"]+)"\}/) || h.match(/"dtsg":\{"token":"([^"]+)"/);
+        if (dm && dm[1]) dtsg = dm[1];
+      }
+    }
+
+    const docIds = [];
+    try {
+      const dId = window.require('PolarisProfilePageContentQuery_instagramRelayOperation');
+      if (dId) docIds.push(String(dId));
+    } catch (e) {}
+    for (const d of ['28036671149327607', '27937681195819736', '28717443601247930']) {
+      if (!docIds.includes(d)) docIds.push(d);
+    }
+
+    const gqlVars = JSON.stringify({
+      enable_integrity_filters: true,
+      id: String(cleanUid),
+      render_surface: 'PROFILE',
+      __relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider: true,
+      __relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider: false,
+      __relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider: false,
+      __relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider: false,
+      __relay_internal__pv__PolarisShortDramaEnabledrelayprovider: false
+    });
+
+    for (const docId of docIds) {
+      if (username) break;
+      try {
+        const gH = Object.assign({}, reqH, {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'X-FB-Friendly-Name': 'PolarisProfilePageContentQuery'
+        });
+        if (lsd) gH['X-FB-LSD'] = lsd;
+        const body = new URLSearchParams({
+          __d: 'www',
+          __a: '1',
+          __comet_req: '7',
+          fb_api_caller_class: 'RelayModern',
+          fb_api_req_friendly_name: 'PolarisProfilePageContentQuery',
+          doc_id: docId,
+          server_timestamps: 'true',
+          variables: gqlVars
+        });
+        if (lsd) body.set('lsd', lsd);
+        if (dtsg) body.set('fb_dtsg', dtsg);
+        const gRes = await fetch('https://www.instagram.com/api/graphql', {
+          method: 'POST',
+          headers: gH,
+          body: body.toString()
+        });
+        lastStatus = gRes.status;
+        if (gRes.status === 429) rateLimited = true;
+        if (gRes.ok) {
+          const txt = await gRes.text();
+          if (!txt.includes('<!DOCTYPE') && !txt.includes('<html') && !txt.includes('<!doctype')) {
+            const gData = JSON.parse(txt);
+            if (gData?.data?.user?.username) username = gData.data.user.username;
+          }
+        }
+      } catch (e) {}
+    }
+
+    if (!username) {
+      for (const uUrl of [
+        'https://www.instagram.com/api/v1/users/' + cleanUid + '/info/',
+        'https://www.instagram.com/api/v1/users/' + cleanUid + '/usernameinfo/',
+        'https://www.instagram.com/api/v1/feed/user/' + cleanUid + '/?count=1',
+        'https://www.instagram.com/api/v1/feed/reels_media/?reel_ids=' + cleanUid,
+        'https://www.instagram.com/api/v1/highlights/' + cleanUid + '/highlights_tray/'
+      ]) {
+        if (username) break;
+        try {
+          const res = await fetch(uUrl, { headers: reqH });
+          lastStatus = res.status;
+          if (res.status === 429) rateLimited = true;
+          if (res.ok) {
+            const txt = await res.text();
+            if (!txt.includes('<!DOCTYPE') && !txt.includes('<html') && !txt.includes('<!doctype')) {
+              const data = JSON.parse(txt);
+              const un = data?.user?.username || data?.items?.[0]?.user?.username || data?.reels?.[cleanUid]?.user?.username || data?.reels_media?.[0]?.user?.username || data?.tray?.[0]?.user?.username;
+              if (un) username = un;
+            }
+          }
+        } catch (e) {}
+      }
+    }
+
+    return {
+      live: Boolean(username),
+      username: username || null,
+      rateLimited,
+      lastStatus
+    };
+  })();
+}
+
+let activeIgTabSession = null;
+
+async function resolveUidInfo(uid) {
+  const cleanUid = String(uid || '').trim();
+  if (!/^\d+$/.test(cleanUid)) return { live: false, username: null, lastStatus: 0 };
+
+  try {
+    if (!activeIgTabSession) {
+      activeIgTabSession = await getOrCreateIgTab();
+    }
+    const execRes = await chrome.scripting.executeScript({
+      target: { tabId: activeIgTabSession.tabId },
+      world: 'MAIN',
+      func: resolveUidInPageContext,
+      args: [cleanUid]
+    });
+    return execRes?.[0]?.result || { live: false, username: null, lastStatus: 0 };
+  } catch (e) {
+    return { live: false, username: null, lastStatus: 0 };
+  }
+}
+
+async function cleanupIgTabSession() {
+  if (activeIgTabSession?.createdByUs && activeIgTabSession?.tabId) {
+    try {
+      await chrome.tabs.remove(activeIgTabSession.tabId);
+    } catch (e) {}
+  }
+  activeIgTabSession = null;
+}
+
 async function processParallel(items, concurrency, taskHandler) {
   let index = 0;
   const workers = new Array(concurrency).fill(null).map(async () => {
@@ -447,7 +773,8 @@ startBtn.addEventListener('click', async () => {
   }
 
   startBtn.disabled = true;
-  outputData.value = '';
+  convertBtn.disabled = true;
+  updateOutputSafely('');
   liveCounter.textContent = '0';
   isScanning = true;
   mainCard.classList.add('scanning');
@@ -458,33 +785,120 @@ startBtn.addEventListener('click', async () => {
   const CONCURRENCY = 2;
 
   await processParallel(lines, CONCURRENCY, async (rawLine) => {
-    const username = extractUsername(rawLine);
+    const parsed = parseAccountLine(rawLine);
+    let displayLabel = '-';
 
-    if (username) {
-      const result = await isInstagramLive(username);
-
-      if (result === 'RATE_LIMITED') {
-        rateLimitHit = true;
-      } else if (result === true) {
-        activeAccounts.push(rawLine);
-        outputData.value = activeAccounts.join('\n');
-        liveCounter.textContent = String(activeAccounts.length);
+    if (parsed) {
+      if (parsed.username) {
+        displayLabel = `@${parsed.username}`;
+        const result = await isInstagramLive(parsed.username);
+        if (result === 'RATE_LIMITED') {
+          rateLimitHit = true;
+        } else if (result === true) {
+          activeAccounts.push(rawLine.trim());
+          updateOutputSafely(activeAccounts.join('\n'));
+          liveCounter.textContent = String(activeAccounts.length);
+        }
+      } else if (parsed.uid) {
+        displayLabel = `UID:${parsed.uid}`;
+        const uidRes = await resolveUidInfo(parsed.uid);
+        if (uidRes.rateLimited) {
+          rateLimitHit = true;
+        } else if (uidRes.live) {
+          activeAccounts.push(rawLine.trim());
+          updateOutputSafely(activeAccounts.join('\n'));
+          liveCounter.textContent = String(activeAccounts.length);
+        }
       }
     }
 
     completedCount++;
-    statusInfo.textContent = `PINDAI (${completedCount}/${lines.length}): @${username || '-'}`;
+    statusInfo.textContent = `PINDAI (${completedCount}/${lines.length}): ${displayLabel}`;
     await new Promise(res => setTimeout(res, 250));
   });
 
+  await cleanupIgTabSession();
   isScanning = false;
   mainCard.classList.remove('scanning');
   startBtn.disabled = false;
+  convertBtn.disabled = false;
 
   if (rateLimitHit) {
     statusInfo.textContent = `SELESAI (RATE LIMIT IG). AKTIF: ${activeAccounts.length}`;
   } else {
     statusInfo.textContent = `SELESAI. AKTIF: ${activeAccounts.length}/${lines.length}`;
+  }
+});
+
+convertBtn.addEventListener('click', async () => {
+  if (!isPasswordLocked || !savedTargetPassword) {
+    statusInfo.textContent = 'STATUS: ATUR & KUNCI SANDI DULU!';
+    targetPasswordInput.focus();
+    return;
+  }
+
+  const lines = inputData.value.split('\n').filter(line => line.trim().length > 0);
+  if (lines.length === 0) {
+    statusInfo.textContent = 'STATUS: INPUT KOSONG';
+    return;
+  }
+
+  startBtn.disabled = true;
+  convertBtn.disabled = true;
+  updateOutputSafely('');
+  liveCounter.textContent = '0';
+  isScanning = true;
+  mainCard.classList.add('scanning');
+
+  const convertedResults = [];
+  let completedCount = 0;
+  let rateLimitHit = false;
+  const CONCURRENCY = 2;
+
+  await processParallel(lines, CONCURRENCY, async (rawLine) => {
+    const parsed = parseAccountLine(rawLine);
+    let label = '-';
+
+    if (parsed) {
+      let resolvedUsername = parsed.username;
+
+      if (!resolvedUsername && parsed.uid) {
+        label = `UID:${parsed.uid}`;
+        const uidRes = await resolveUidInfo(parsed.uid);
+        if (uidRes.rateLimited) {
+          rateLimitHit = true;
+        } else if (uidRes.username) {
+          resolvedUsername = uidRes.username;
+        }
+      } else if (resolvedUsername) {
+        label = `@${resolvedUsername}`;
+      }
+
+      if (resolvedUsername) {
+        const formatted = parsed.cookies
+          ? `${resolvedUsername}|${savedTargetPassword}|${parsed.cookies}`
+          : `${resolvedUsername}|${savedTargetPassword}`;
+        convertedResults.push(formatted);
+        updateOutputSafely(convertedResults.join('\n'));
+        liveCounter.textContent = String(convertedResults.length);
+      }
+    }
+
+    completedCount++;
+    statusInfo.textContent = `CONVERT (${completedCount}/${lines.length}): ${label}`;
+    await new Promise(res => setTimeout(res, 250));
+  });
+
+  await cleanupIgTabSession();
+  isScanning = false;
+  mainCard.classList.remove('scanning');
+  startBtn.disabled = false;
+  convertBtn.disabled = false;
+
+  if (rateLimitHit) {
+    statusInfo.textContent = `CONVERT (RATE LIMIT IG): ${convertedResults.length}/${lines.length}`;
+  } else {
+    statusInfo.textContent = `CONVERT SELESAI: ${convertedResults.length}/${lines.length}`;
   }
 });
 

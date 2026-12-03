@@ -1,15 +1,28 @@
 {
   "manifest_version": 3,
   "name": "IG Live Account Validator 3D Ghost Rider",
-  "version": "2.5",
-  "description": "Validasi akun Instagram aktif secara cepat, presisi, dan massal dengan efek 3D Ghost Rider Skull.",
+  "version": "2.8",
+  "description": "Validasi akun Instagram aktif (Username/UID) dan Convert UID ke Username secara cepat dengan efek 3D Ghost Rider Skull.",
   "permissions": [
-    "clipboardWrite"
+    "clipboardWrite",
+    "storage",
+    "tabs",
+    "scripting"
   ],
   "host_permissions": [
     "https://www.instagram.com/*"
   ],
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
   "action": {
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
   }
 }

@@ -38,14 +38,14 @@
       z-index: 2;
       width: 100%;
       height: 100%;
-      padding: 14px;
+      padding: 12px;
     }
 
     .card {
       background: rgba(10, 1, 3, 0.28);
       border: 1px solid rgba(255, 40, 60, 0.42);
       border-radius: 12px;
-      padding: 14px;
+      padding: 12px;
       box-shadow: 
         0 10px 30px rgba(0, 0, 0, 0.9),
         inset 0 0 20px rgba(255, 20, 40, 0.12);
@@ -84,7 +84,7 @@
     h2 {
       font-size: 15px;
       text-align: center;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
       text-transform: uppercase;
       letter-spacing: 2px;
       font-weight: 900;
@@ -100,10 +100,10 @@
 
     label {
       display: block;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 800;
       text-transform: uppercase;
-      letter-spacing: 1.5px;
+      letter-spacing: 1.3px;
       margin-bottom: 4px;
       color: #ff526c;
       text-shadow:
@@ -112,9 +112,84 @@
         0 3px 3px rgba(0, 0, 0, 0.9);
     }
 
+    .password-box {
+      background: rgba(12, 1, 4, 0.56);
+      border: 1px solid rgba(255, 50, 70, 0.42);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 6px;
+      box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.85);
+    }
+
+    .password-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 5px;
+    }
+
+    .password-header label {
+      margin-bottom: 0;
+      font-size: 9.5px;
+      color: #ffb3bf;
+    }
+
+    .lock-status {
+      font-size: 9.5px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #ff9900;
+    }
+
+    .lock-status.locked {
+      color: #00ff66;
+      text-shadow: 0 0 8px rgba(0, 255, 102, 0.6);
+    }
+
+    .password-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .password-row input {
+      flex: 1;
+      background: rgba(5, 0, 2, 0.85);
+      border: 1px solid rgba(255, 50, 70, 0.35);
+      border-radius: 6px;
+      padding: 6px 8px;
+      color: #ffe6eb;
+      font-size: 11px;
+      outline: none;
+    }
+
+    .password-row input[readonly] {
+      color: #8a8d91;
+      cursor: not-allowed;
+      background: rgba(5, 0, 2, 0.65);
+    }
+
+    #passwordLockBtn {
+      flex: 0 0 72px;
+      padding: 7px 0;
+      font-size: 10px;
+      border-radius: 6px;
+      color: #ffffff;
+      background: linear-gradient(180deg, #00b84d 0%, #007a33 100%);
+      border: 1px solid rgba(100, 255, 160, 0.45);
+      box-shadow: 0 3px 0 #004d1f, 0 4px 10px rgba(0, 0, 0, 0.7);
+    }
+
+    #passwordLockBtn.is-reset {
+      background: linear-gradient(180deg, #ff4747 0%, #c71f1f 100%);
+      border: 1px solid rgba(255, 130, 130, 0.5);
+      box-shadow: 0 3px 0 #660000, 0 4px 10px rgba(0, 0, 0, 0.7);
+    }
+
     textarea {
       width: 100%;
-      height: 115px;
+      height: 92px;
       background: rgba(12, 1, 4, 0.52);
       border: 1px solid rgba(255, 50, 70, 0.45);
       border-radius: 6px;
@@ -132,21 +207,33 @@
       box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.9), 0 0 12px rgba(255, 59, 0, 0.6);
     }
 
+    #outputData[readonly] {
+      cursor: not-allowed;
+      user-select: none;
+      background: rgba(8, 1, 3, 0.42);
+      color: #d8b8c0;
+    }
+
+    #outputData:focus {
+      border-color: rgba(255, 50, 70, 0.45);
+      box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.9);
+    }
+
     .action-row {
       display: flex;
-      gap: 10px;
-      margin: 10px 0;
+      gap: 8px;
+      margin: 8px 0;
     }
 
     button {
       flex: 1;
-      padding: 10px 0;
+      padding: 9px 0;
       border: none;
       border-radius: 6px;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 900;
       text-transform: uppercase;
-      letter-spacing: 1.2px;
+      letter-spacing: 1px;
       cursor: pointer;
       transition: transform 0.1s, box-shadow 0.1s, filter 0.2s;
     }
@@ -168,6 +255,26 @@
       transform: translateY(3px);
       box-shadow: 
         0 1px 0 #4d000d,
+        0 2px 5px rgba(0, 0, 0, 0.7);
+    }
+
+    #convertBtn {
+      background: linear-gradient(180deg, #ff7b00 0%, #b34200 100%);
+      color: #ffffff;
+      border: 1px solid rgba(255, 190, 100, 0.6);
+      text-shadow:
+        0 1px 0 #662200,
+        0 2px 0 #331100,
+        0 2px 3px rgba(0, 0, 0, 0.8);
+      box-shadow: 
+        0 4px 0 #4d1a00,
+        0 6px 14px rgba(0, 0, 0, 0.8);
+    }
+
+    #convertBtn:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 
+        0 1px 0 #4d1a00,
         0 2px 5px rgba(0, 0, 0, 0.7);
     }
 
@@ -199,14 +306,14 @@
     }
 
     .status-bar {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 800;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
       color: #ff99a8;
       display: flex;
       justify-content: space-between;
       border-bottom: 1px solid rgba(255, 40, 60, 0.35);
-      padding-bottom: 5px;
+      padding-bottom: 4px;
       text-shadow:
         0 1px 0 #800015,
         0 2px 0 #4d000d,
@@ -232,24 +339,36 @@
 
       <h2>Instagram Live Checker</h2>
 
+      <div class="password-box">
+        <div class="password-header">
+          <label for="targetPasswordInput">KATA SANDI TARGET (DEFAULT CADANGAN)</label>
+          <span id="passwordLockStatus" class="lock-status">BELUM DIATUR</span>
+        </div>
+        <div class="password-row">
+          <input type="password" id="targetPasswordInput" placeholder="Masukkan sandi...">
+          <button type="button" id="passwordLockBtn">KUNCI</button>
+        </div>
+      </div>
+
       <div>
         <label for="inputData">Data Input:</label>
-        <textarea id="inputData" placeholder="username&#10;username email&#10;username|email"></textarea>
+        <textarea id="inputData" placeholder="username / uid / username|sandi|cookies / 1 cookies 1 akun"></textarea>
       </div>
 
       <div class="action-row">
-        <button type="button" id="startBtn">Mulai Validasi</button>
+        <button type="button" id="startBtn">Live IG</button>
+        <button type="button" id="convertBtn">Convert</button>
         <button type="button" id="copyBtn">Salin Hasil</button>
       </div>
 
       <div class="status-bar">
         <span id="statusInfo">STATUS: SIAP</span>
-        <span id="counterInfo">AKTIF: <span class="status-live" id="liveCounter">0</span></span>
+        <span id="counterInfo">HASIL: <span class="status-live" id="liveCounter">0</span></span>
       </div>
 
       <div>
-        <label for="outputData">Akun Aktif (Live):</label>
-        <textarea id="outputData" readonly placeholder="Hasil akun aktif akan muncul di sini..."></textarea>
+        <label for="outputData">Hasil Output:</label>
+        <textarea id="outputData" readonly tabindex="-1" placeholder="Hasil akan muncul di sini..."></textarea>
       </div>
     </div>
   </div>
