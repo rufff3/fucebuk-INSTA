@@ -1,3 +1,5 @@
+importScripts("locations.js");
+
 chrome.commands.onCommand.addListener(async (command) => {
   if (command === "run-automation") {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -89,8 +91,25 @@ function applyLinkDirection(template, link) {
   return cleanTemplate + " " + cleanLink;
 }
 
+// Mode lokasi: "random" (default fresh) | "none" | "fixed"
+function resolveLocation(data) {
+  const savedLoc = (data.selectedLocation || "").trim();
+  let mode = data.locationMode;
+  if (mode !== "random" && mode !== "none" && mode !== "fixed") {
+    mode = savedLoc ? "fixed" : "random";
+  }
+  if (mode === "none") return "";
+  if (mode === "fixed" && savedLoc) return savedLoc;
+
+  const custom = Array.isArray(data.customLocations) ? data.customLocations : [];
+  const base = buildBaseLocations();
+  const pool = custom.concat(base.filter((l) => !custom.includes(l)));
+  if (pool.length === 0) return "";
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 async function processAutomation(tabId) {
-  const data = await chrome.storage.local.get(["bioTemplate", "captionTemplate", "linksBio", "linksProfile", "linksPost"]);
+  const data = await chrome.storage.local.get(["bioTemplate", "captionTemplate", "linksBio", "linksProfile", "linksPost", "selectedLocation", "locationMode", "customLocations"]);
   
   let linksBio = data.linksBio || [];
   let linksProfile = data.linksProfile || [];
@@ -119,7 +138,9 @@ async function processAutomation(tabId) {
   const randomPhoto = await getRandomPhoto();
   const randomCoverPhoto = await getRandomCoverPhoto();
 
-  if (!finalBio && !finalCaption && !currentPostLink && !randomPhoto && !randomCoverPhoto) {
+  const selectedLocation = resolveLocation(data);
+
+  if (!finalBio && !finalCaption && !currentPostLink && !randomPhoto && !randomCoverPhoto && !selectedLocation) {
     return { success: false, msg: "❌ Tidak ada data yang dapat diproses." };
   }
 
@@ -128,7 +149,7 @@ async function processAutomation(tabId) {
       target: { tabId: tabId },
       world: "MAIN",
       func: runFbAutomation,
-      args: [finalBio, finalCaption, currentPostLink, randomPhoto, randomCoverPhoto]
+      args: [finalBio, finalCaption, currentPostLink, randomPhoto, randomCoverPhoto, selectedLocation]
     });
     return { success: true, msg: "✅ Eksekusi selesai diproses." };
   } catch (err) {
@@ -136,7 +157,7 @@ async function processAutomation(tabId) {
   }
 }
 
-async function runFbAutomation(bioText, captionText, postLink, photoObj, coverPhotoObj) {
+async function runFbAutomation(bioText, captionText, postLink, photoObj, coverPhotoObj, locationName) {
   function notify(text, status = "process") {
     let el = document.getElementById("fb-auto-toast-hud");
     if (!el) {
@@ -442,6 +463,98 @@ async function runFbAutomation(bioText, captionText, postLink, photoObj, coverPh
     return { success: true };
   }
 
+  async function searchLocationFbid(t, query) {
+    let p = new URLSearchParams();
+    p.append("av", t.c);
+    p.append("__user", t.c);
+    p.append("__a", "1");
+    p.append("__req", "15");
+    p.append("__comet_req", "15");
+    p.append("fb_dtsg", t.f);
+    p.append("jazoest", t.j);
+    p.append("fb_api_caller_class", "RelayModern");
+    p.append("fb_api_req_friendly_name", "useProfileCometDirectoryTypeaheadDataSourceQuery");
+    p.append("server_timestamps", "true");
+    p.append("doc_id", "24875651438740839");
+    if (t.r) p.append("__rev", t.r);
+    p.append("variables", JSON.stringify({ "search_category": "CURRENT_CITY", "query": query }));
+    let r = await fetch("/api/graphql/", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: p.toString()
+    });
+    let tx = await r.text();
+    let suggestions = [];
+    for (let line of tx.replace(/^for\s*\(\s*;\s*;\s*\)\s*;/, "").split("\n")) {
+      line = line.trim();
+      if (!line) continue;
+      try {
+        let js = JSON.parse(line);
+        if (js?.data?.viewer?.profile_directory_typeahead_suggestions) {
+          suggestions = js.data.viewer.profile_directory_typeahead_suggestions;
+          break;
+        }
+      } catch (e) {}
+    }
+    return suggestions.length > 0 ? suggestions[0] : null;
+  }
+
+  async function updateLocationAction(t, locName) {
+    let found = await searchLocationFbid(t, locName);
+    if (!found || !found.fbid) {
+      return { success: false, msg: "Lokasi '" + locName + "' tidak ditemukan." };
+    }
+    let p = new URLSearchParams();
+    p.append("av", t.c);
+    p.append("__user", t.c);
+    p.append("__a", "1");
+    p.append("__req", "19");
+    p.append("__comet_req", "15");
+    p.append("fb_dtsg", t.f);
+    p.append("jazoest", t.j);
+    try {
+      let lsd = (typeof require === "function" ? require("LSD")?.token : null);
+      if (lsd) p.append("lsd", lsd);
+    } catch (e) {}
+    p.append("fb_api_caller_class", "RelayModern");
+    p.append("fb_api_req_friendly_name", "ProfileCometCurrentCityProfileFieldSaveMutation");
+    p.append("server_timestamps", "true");
+    p.append("doc_id", "28202267322783176");
+    if (t.r) {
+      p.append("__rev", t.r);
+      p.append("__spin_r", t.r);
+    }
+    p.append("__spin_b", "trunk");
+    p.append("__spin_t", Math.floor(Date.now() / 1000).toString());
+    let variables = {
+      "collectionToken": t.col || "",
+      "input": {
+        "current_city_id": found.fbid,
+        "life_event_publish_type": "SUPPRESS_ALL",
+        "logging_data": { "nav_chain": "ProfileCometAboutTabRoot.react,comet.profile.collection.directory_personal_details,via_cold_start," + Date.now() + ",142448,,," },
+        "privacy": { "allow": [], "base_state": "EVERYONE", "deny": [], "tag_expansion_state": "UNSPECIFIED" },
+        "actor_id": t.c,
+        "client_mutation_id": "1"
+      },
+      "scale": 1,
+      "sectionToken": t.sec || "",
+      "profileID": t.c,
+      "__relay_internal__pv__ProfileCometFeaturedHighlightsPortraitAspectRatioGKrelayprovider": false
+    };
+    p.append("variables", JSON.stringify(variables));
+    let r = await fetch("/api/graphql/", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: p.toString()
+    });
+    let tx = await r.text();
+    if (tx.includes('"errors":') || tx.includes("errorSummary")) {
+      console.log("FB Location Save Response:", tx);
+      return { success: false, msg: "Mutasi lokasi ditolak." };
+    }
+    return { success: true, title: found.title || locName };
+  }
+
   async function createPostAction(t, txt) {
     let uuid = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
       let r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
@@ -574,6 +687,11 @@ async function runFbAutomation(bioText, captionText, postLink, photoObj, coverPh
     notify("⏳ Memperbarui bio...", "process");
     let okBio = await updateBioAction(tokens, bioText.trim());
     results.push(okBio ? "Bio: Berhasil" : "Bio: Gagal");
+  }
+  if (locationName && locationName.trim()) {
+    notify("⏳ Mengatur lokasi (" + locationName.trim() + ")...", "process");
+    let resLoc = await updateLocationAction(tokens, locationName.trim());
+    results.push(resLoc.success ? "Lokasi: Berhasil" : ("Lokasi: " + (resLoc.msg || "Gagal")));
   }
   if (coverPhotoObj && coverPhotoObj.data) {
     notify("⏳ Mengunggah foto sampul...", "process");

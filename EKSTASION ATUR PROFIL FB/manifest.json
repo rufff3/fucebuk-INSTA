@@ -1,15 +1,27 @@
 {
   "manifest_version": 3,
   "name": "FB Automation Profile & Post",
-  "version": "1.1",
+  "version": "1.2",
   "description": "Otomasi Bio, Foto Profil Gacha, dan Postingan FB via Shortcut",
   "permissions": ["storage", "activeTab", "scripting", "unlimitedStorage"],
   "host_permissions": ["*://*.facebook.com/*"],
   "background": {
     "service_worker": "background.js"
   },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "action": {
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   },
   "commands": {
     "run-automation": {

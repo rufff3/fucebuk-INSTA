@@ -190,3 +190,119 @@ btnExecute.addEventListener("click", async () => {
     }
   });
 });
+
+// ================== MENU LOKASI ==================
+// Daftar US_LOCATIONS_BY_STATE dipindah ke locations.js (dipakai juga oleh background.js)
+
+const locToggle = document.getElementById("locToggle");
+const locLabel = document.getElementById("locLabel");
+const locDropdown = document.getElementById("locDropdown");
+const locSearch = document.getElementById("locSearch");
+const locCustomInput = document.getElementById("locCustomInput");
+const btnAddLoc = document.getElementById("btnAddLoc");
+const locList = document.getElementById("locList");
+
+const baseLocations = buildBaseLocations();
+
+// Mode lokasi: "random" (acak) | "none" (tanpa lokasi) | "fixed" (lokasi dipilih)
+// Default saat ekstensi masih fresh = "random"
+const LOC_MODE_LABEL = {
+  random: "🎲 Acak (Random)",
+  none: "🚫 Tanpa Lokasi"
+};
+
+let customLocations = [];
+let selectedLocation = "";
+let locationMode = "random";
+
+function allLocations() {
+  return customLocations.concat(baseLocations.filter((l) => !customLocations.includes(l)));
+}
+
+function updateLocLabel() {
+  if (locationMode === "fixed" && selectedLocation) {
+    locLabel.innerText = "📍 " + selectedLocation;
+  } else if (locationMode === "none") {
+    locLabel.innerText = LOC_MODE_LABEL.none;
+  } else {
+    locLabel.innerText = LOC_MODE_LABEL.random;
+  }
+}
+
+function addModeItem(mode, keywords, q) {
+  if (q && !keywords.some((k) => k.includes(q))) return false;
+  const item = document.createElement("div");
+  item.className = "loc-item loc-mode" + (locationMode === mode ? " active" : "");
+  item.innerText = LOC_MODE_LABEL[mode];
+  item.addEventListener("click", () => chooseLocation(mode, ""));
+  locList.appendChild(item);
+  return true;
+}
+
+function renderLocations(filterText) {
+  const q = (filterText || "").trim().toLowerCase();
+  locList.innerHTML = "";
+
+  const shownRandom = addModeItem("random", ["acak", "random"], q);
+  const shownNone = addModeItem("none", ["tanpa lokasi", "none", "kosong"], q);
+
+  const filtered = allLocations().filter((l) => !q || l.toLowerCase().includes(q));
+  filtered.forEach((loc) => {
+    const item = document.createElement("div");
+    item.className = "loc-item" + (locationMode === "fixed" && loc === selectedLocation ? " active" : "");
+    item.innerText = loc;
+    item.addEventListener("click", () => chooseLocation("fixed", loc));
+    locList.appendChild(item);
+  });
+
+  if (filtered.length === 0 && q && !shownRandom && !shownNone) {
+    const empty = document.createElement("div");
+    empty.className = "loc-item muted";
+    empty.innerText = "Lokasi tidak ditemukan. Gunakan 'Tambah' untuk membuat sendiri.";
+    locList.appendChild(empty);
+  }
+}
+
+function chooseLocation(mode, loc) {
+  locationMode = mode;
+  selectedLocation = mode === "fixed" ? loc : "";
+  chrome.storage.local.set({ locationMode: locationMode, selectedLocation: selectedLocation });
+  updateLocLabel();
+  locDropdown.style.display = "none";
+}
+
+chrome.storage.local.get(["selectedLocation", "customLocations", "locationMode"], (d) => {
+  if (Array.isArray(d.customLocations)) customLocations = d.customLocations;
+  if (typeof d.selectedLocation === "string") selectedLocation = d.selectedLocation;
+  if (d.locationMode === "random" || d.locationMode === "none" || d.locationMode === "fixed") {
+    locationMode = d.locationMode;
+  } else {
+    // Belum pernah diatur (fresh) -> Acak. Data versi lama yang sudah punya lokasi -> tetap lokasi tsb.
+    locationMode = selectedLocation ? "fixed" : "random";
+  }
+  if (locationMode === "fixed" && !selectedLocation) locationMode = "random";
+  updateLocLabel();
+  renderLocations("");
+});
+
+locToggle.addEventListener("click", () => {
+  const isOpen = locDropdown.style.display === "block";
+  locDropdown.style.display = isOpen ? "none" : "block";
+  if (!isOpen) {
+    locSearch.value = "";
+    renderLocations("");
+    locSearch.focus();
+  }
+});
+
+locSearch.addEventListener("input", () => renderLocations(locSearch.value));
+
+btnAddLoc.addEventListener("click", () => {
+  const val = locCustomInput.value.trim();
+  if (!val) return;
+  if (!customLocations.includes(val)) customLocations.unshift(val);
+  locCustomInput.value = "";
+  chrome.storage.local.set({ customLocations: customLocations });
+  chooseLocation("fixed", val);
+  renderLocations("");
+});
