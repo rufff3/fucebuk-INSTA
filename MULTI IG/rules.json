@@ -1,0 +1,51 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "User-Agent",
+          "operation": "set",
+          "value": "Instagram 317.0.0.0.3 Android (33/13; 420dpi; 1080x2400; samsung; SM-S918B; dm3q; qcom; en_US; 562413624)"
+        },
+        {
+          "header": "Origin",
+          "operation": "remove"
+        }
+      ]
+    },
+    "condition": {
+      "urlFilter": "||i.instagram.com/",
+      "resourceTypes": [
+        "xmlhttprequest"
+      ]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "Origin",
+          "operation": "set",
+          "value": "https://www.instagram.com"
+        },
+        {
+          "header": "Referer",
+          "operation": "set",
+          "value": "https://www.instagram.com/accounts/edit/"
+        }
+      ]
+    },
+    "condition": {
+      "urlFilter": "||www.instagram.com/api/v1/web/accounts/edit/",
+      "resourceTypes": [
+        "xmlhttprequest"
+      ]
+    }
+  }
+]

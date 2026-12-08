@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>IG All-in-One Helper</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+    body {
+      width: 380px;
+      margin: 0;
+      padding: 12px;
+      background: linear-gradient(160deg, #1b1b24, #121218);
+      color: #d4d4d4;
+    }
+    @keyframes rbBlink {
+      0%   { color: #ff2a6d; text-shadow: 0 0 8px #ff2a6d; opacity: 1; }
+      16%  { color: #ff9e00; text-shadow: 0 0 8px #ff9e00; opacity: 0.45; }
+      33%  { color: #ffee00; text-shadow: 0 0 8px #ffee00; opacity: 1; }
+      50%  { color: #05ffa1; text-shadow: 0 0 8px #05ffa1; opacity: 0.45; }
+      66%  { color: #01cdfe; text-shadow: 0 0 8px #01cdfe; opacity: 1; }
+      83%  { color: #b967ff; text-shadow: 0 0 8px #b967ff; opacity: 0.45; }
+      100% { color: #ff2a6d; text-shadow: 0 0 8px #ff2a6d; opacity: 1; }
+    }
+    .rbChar { display: inline-block; animation: rbBlink 1.1s linear infinite; }
+    h3 {
+      margin: 0 0 10px 0;
+      text-align: center;
+      font-size: 15px;
+      font-weight: 800;
+      border-bottom: 1px solid #2f2f42;
+      padding-bottom: 8px;
+    }
+    .tabs { display: flex; gap: 5px; margin-bottom: 10px; }
+    .tab-btn {
+      flex: 1;
+      padding: 7px 4px;
+      background: #232330;
+      color: #aaa;
+      border: 1px solid #3c3c52;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: bold;
+    }
+    .tab-btn.active {
+      background: linear-gradient(90deg, #1e88e5, #00acc1);
+      color: #fff;
+      border-color: transparent;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    label { font-size: 11px; display: block; margin-bottom: 3px; color: #b8b8cc; }
+    input, textarea, select {
+      width: 100%;
+      background: #1e1e29;
+      color: #fff;
+      border: 1px solid #44445c;
+      border-radius: 5px;
+      padding: 6px;
+      margin-bottom: 8px;
+      font-size: 11px;
+    }
+    textarea { resize: vertical; min-height: 60px; }
+    .row { display: flex; gap: 6px; margin-bottom: 8px; }
+    .btn {
+      width: 100%;
+      padding: 8px;
+      border: none;
+      border-radius: 5px;
+      color: #fff;
+      font-weight: bold;
+      font-size: 11px;
+      cursor: pointer;
+      transition: filter 0.15s ease, transform 0.12s ease;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(1.12); transform: translateY(-1px); }
+    .btn:disabled { background: #555 !important; cursor: not-allowed; }
+    .btn-blue { background: linear-gradient(90deg, #1e88e5, #00acc1); }
+    .btn-green { background: linear-gradient(90deg, #43a047, #00c853); }
+    .btn-orange { background: linear-gradient(90deg, #fb8c00, #ff5722); }
+    .btn-purple { background: linear-gradient(90deg, #8e24aa, #d81b60); }
+    .log-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #aaa;
+      margin: 6px 0 4px 0;
+    }
+    #clearLog { color: #01cdfe; cursor: pointer; }
+    #logBox {
+      width: 100%;
+      height: 120px;
+      background: #0e0e14;
+      color: #05ffa1;
+      border: 1px solid #2f2f42;
+      border-radius: 5px;
+      padding: 6px;
+      font-family: monospace;
+      font-size: 10px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .section { border-bottom: 1px solid #2a2a3a; padding-bottom: 8px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <h3 id="rainbowTitle"></h3>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="tabProfil">Profil &amp; Story</button>
+    <button class="tab-btn" data-tab="tabFollow">Follower &amp; Follow</button>
+    <button class="tab-btn" data-tab="tabDm">Inbox &amp; Grup</button>
+  </div>
+
+  <!-- TAB 1: PROFIL & STORY -->
+  <div id="tabProfil" class="tab-panel active">
+    <div class="section">
+      <label>Bio Profil:</label>
+      <div class="row">
+        <input id="bioText" placeholder="Tulis bio profil di sini..." style="flex:1.6;margin-bottom:0;" />
+        <button id="btnSaveBio" class="btn btn-purple" style="flex:0.8;">Simpan Bio</button>
+      </div>
+      <label>Judul Link &amp; Link Tautan:</label>
+      <input id="bioTitle" placeholder="Judul Link (opsional)" />
+      <input id="bioUrl" placeholder="Link Tautan (https://contoh.com)" />
+      <div class="row" style="margin-bottom:0;">
+        <button id="btnBioLink" class="btn btn-blue" style="flex:1;">Pasang Link</button>
+        <button id="btnClearBioLink" class="btn btn-orange" style="flex:1;">Hapus Semua Link</button>
+      </div>
+    </div>
+    <div class="section">
+      <label>Ganti Foto Profil (Pilih Gambar):</label>
+      <input id="pfpFile" type="file" accept="image/*" />
+      <button id="btnChangePfp" class="btn btn-purple">Ganti Foto Profil</button>
+    </div>
+    <div>
+      <label>Upload Story Foto + Stiker Link (Opsional):</label>
+      <input id="storyFile" type="file" accept="image/*" />
+      <input id="storyLinkUrl" placeholder="URL Link Story (contoh: https://contoh.com)" />
+      <input id="storyLinkText" placeholder="Kata-kata di stiker link (contoh: Cek di sini)" />
+      <button id="btnUploadStory" class="btn btn-green">Upload Story</button>
+    </div>
+  </div>
+
+  <!-- TAB 2: FOLLOWER & FOLLOW -->
+  <div id="tabFollow" class="tab-panel">
+    <label>Username / User ID Target:</label>
+    <div class="row">
+      <input id="grabTarget" placeholder="username atau UID" style="flex:2;margin-bottom:0;" />
+      <input id="grabLimit" type="number" min="1" max="500" value="50" style="flex:0.8;margin-bottom:0;" title="Maksimal hasil" />
+    </div>
+    <button id="btnGrabFollowers" class="btn btn-blue" style="margin-bottom:8px;">Grab Followers</button>
+    <label>Daftar User ID Target (Pemisah Baris):</label>
+    <textarea id="uidList" placeholder="Hasil grab atau tempel daftar UID di sini..."></textarea>
+    <label>Delay Follow/Unfollow (detik):</label>
+    <input id="delayFollow" type="number" step="0.1" min="0" value="0.5" />
+    <div class="row">
+      <button id="btnFollowAll" class="btn btn-green" style="flex:1;">Follow Semua</button>
+      <button id="btnUnfollowAll" class="btn btn-orange" style="flex:1;">Unfollow Semua</button>
+    </div>
+  </div>
+
+  <!-- TAB 3: INBOX & GRUP -->
+  <div id="tabDm" class="tab-panel">
+    <div class="row">
+      <select id="inboxFolder" style="flex:1;margin-bottom:0;">
+        <option value="inbox">Inbox Utama</option>
+        <option value="pending">Permintaan Pesan (Pending)</option>
+        <option value="friends">Teman / Following (Untuk DM)</option>
+      </select>
+      <button id="btnGetInbox" class="btn btn-blue" style="flex:1;">Ambil Target</button>
+    </div>
+    <label>Daftar Thread ID (Pemisah Baris):</label>
+    <textarea id="threadList" placeholder="Thread ID hasil ambil inbox/grup..."></textarea>
+    <label>Pesan Teks / UID Anggota (untuk DM / Grup):</label>
+    <input id="dmText" placeholder="Teks pesan (untuk Kirim DM)" />
+    <input id="groupTitle" placeholder="Nama Grup (untuk Buat Grup Baru)" />
+    <label>Delay Proses (detik):</label>
+    <input id="delayDm" type="number" step="0.1" min="0" value="0.5" />
+    <div class="row">
+      <button id="btnApproveThreads" class="btn btn-green" style="flex:1;">Terima Pending</button>
+      <button id="btnSendDm" class="btn btn-blue" style="flex:1;">Kirim DM</button>
+    </div>
+    <div class="row">
+      <button id="btnCreateGroup" class="btn btn-purple" style="flex:1;">Buat Grup</button>
+      <button id="btnAddGroup" class="btn btn-green" style="flex:1;">Add ke Grup</button>
+      <button id="btnLeaveGroup" class="btn btn-orange" style="flex:1;">Keluar Grup</button>
+    </div>
+  </div>
+
+  <div class="log-head">
+    <span>Riwayat Eksekusi:</span>
+    <span id="clearLog">Bersihkan Log</span>
+  </div>
+  <div id="logBox">[Sistem] Ekstensi IG siap.</div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
