@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "IG All-in-One Helper",
-  "version": "1.0.0",
-  "description": "Helper IG lengkap (Bio Link, Foto Profil, Story, Grab Follower, Follow, Inbox & Grup) memakai IGT:2 token.",
+  "version": "2.0.0",
+  "description": "Side Panel Helper IG lengkap (Profil, Link, Foto Profil, Story Sticker Kustom, Follower, Follow, Inbox & Grup).",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -14,7 +14,8 @@
     "activeTab",
     "storage",
     "scripting",
-    "tabs"
+    "tabs",
+    "sidePanel"
   ],
   "host_permissions": [
     "https://www.instagram.com/*",
@@ -32,13 +33,16 @@
       }
     ]
   },
+  "side_panel": {
+    "default_path": "popup.html"
+  },
   "action": {
-    "default_popup": "popup.html",
     "default_title": "IG All-in-One Helper",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
-    }
+    },
+    "default_popup": "popup.html"
   }
 }

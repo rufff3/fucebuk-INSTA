@@ -6,7 +6,8 @@
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
     body {
-      width: 380px;
+      width: 100%;
+      min-width: 300px;
       margin: 0;
       padding: 12px;
       background: linear-gradient(160deg, #1b1b24, #121218);
@@ -89,7 +90,7 @@
     #clearLog { color: #01cdfe; cursor: pointer; }
     #logBox {
       width: 100%;
-      height: 120px;
+      height: 135px;
       background: #0e0e14;
       color: #05ffa1;
       border: 1px solid #2f2f42;
@@ -104,7 +105,10 @@
   </style>
 </head>
 <body>
-  <h3 id="rainbowTitle"></h3>
+  <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #2f2f42;padding-bottom:6px;margin-bottom:8px;">
+    <h3 id="rainbowTitle" style="margin:0;border:none;padding:0;font-size:13px;text-align:left;"></h3>
+    <button id="btnOpenSidePanel" style="background:#2a2a3b;color:#01cdfe;border:1px solid #3c3c52;border-radius:4px;padding:3px 7px;font-size:10px;cursor:pointer;font-weight:bold;">Side Panel</button>
+  </div>
 
   <div class="tabs">
     <button class="tab-btn active" data-tab="tabProfil">Profil &amp; Story</button>
@@ -128,17 +132,84 @@
         <button id="btnClearBioLink" class="btn btn-orange" style="flex:1;">Hapus Semua Link</button>
       </div>
     </div>
+
     <div class="section">
       <label>Ganti Foto Profil (Pilih Gambar):</label>
       <input id="pfpFile" type="file" accept="image/*" />
       <button id="btnChangePfp" class="btn btn-purple">Ganti Foto Profil</button>
     </div>
+
     <div>
-      <label>Upload Story Foto + Stiker Link (Opsional):</label>
+      <label>Upload Story Foto + Stiker Link Kustom:</label>
       <input id="storyFile" type="file" accept="image/*" />
       <input id="storyLinkUrl" placeholder="URL Link Story (contoh: https://contoh.com)" />
-      <input id="storyLinkText" placeholder="Kata-kata di stiker link (contoh: Cek di sini)" />
+      <input id="storyLinkText" placeholder="Kata-kata di stiker (contoh: en ligne ici)" />
+      <div class="row" style="margin-bottom:4px;">
+        <div style="flex:1;">
+          <label>Depan:</label>
+          <select id="storyIconFront" style="margin-bottom:4px;">
+            <option value="wa" selected>WhatsApp</option>
+            <option value="snapchat">Snapchat</option>
+            <option value="telegram">Telegram</option>
+            <option value="tinder">Dating / Tinder</option>
+            <option value="ig">Instagram</option>
+            <option value="link_ig">Link IG (Gradasi)</option>
+            <option value="link_blue">Link Biru</option>
+            <option value="link_red">Link Merah</option>
+            <option value="link_pink">Link Pink</option>
+            <option value="link_purple">Link Ungu</option>
+            <option value="link_white">Link Putih</option>
+            <option value="heart">Love Merah</option>
+            <option value="love_pink">Love Pink</option>
+            <option value="fire">Api</option>
+            <option value="star">Bintang</option>
+            <option value="none">Tidak Ada</option>
+          </select>
+        </div>
+        <div style="flex:1;">
+          <label>Belakang:</label>
+          <select id="storyIconBack" style="margin-bottom:4px;">
+            <option value="heart" selected>Love Merah</option>
+            <option value="love_pink">Love Pink</option>
+            <option value="link_ig">Link IG (Gradasi)</option>
+            <option value="link_blue">Link Biru</option>
+            <option value="link_red">Link Merah</option>
+            <option value="link_pink">Link Pink</option>
+            <option value="link_purple">Link Ungu</option>
+            <option value="link_white">Link Putih</option>
+            <option value="wa">WhatsApp</option>
+            <option value="snapchat">Snapchat</option>
+            <option value="telegram">Telegram</option>
+            <option value="tinder">Dating / Tinder</option>
+            <option value="fire">Api</option>
+            <option value="sparkle">Kilau</option>
+            <option value="arrow">Panah</option>
+            <option value="none">Tidak Ada</option>
+          </select>
+        </div>
+      </div>
+      <label>Warna Stiker (Atas &amp; Bawah):</label>
+      <div class="row" style="margin-bottom:4px;">
+        <div style="flex:1;">
+          <input id="storyColorTop" type="color" value="#ff4d88" style="height:28px;padding:2px;margin-bottom:0;cursor:pointer;" title="Warna Kanan Atas" />
+        </div>
+        <div style="flex:1;">
+          <input id="storyColorBottom" type="color" value="#9c27b0" style="height:28px;padding:2px;margin-bottom:0;cursor:pointer;" title="Warna Kiri Bawah" />
+        </div>
+      </div>
+      <label style="display:flex;justify-content:space-between;"><span>Geser Batas Warna:</span><b id="storySplitVal">50%</b></label>
+      <input id="storyColorSplit" type="range" min="10" max="90" step="5" value="50" style="padding:0;margin-bottom:8px;" />
       <button id="btnUploadStory" class="btn btn-green">Upload Story</button>
+    </div>
+
+    <div class="section" style="border-top:1px solid #2a2a3a;padding-top:8px;margin-top:8px;border-bottom:none;margin-bottom:0;">
+      <label>Jadikan Story Menjadi Sorotan (Highlight):</label>
+      <div class="row">
+        <button id="btnDetectStory" class="btn btn-blue" style="flex:1;">Deteksi Story Saya</button>
+        <input id="hlTitle" maxlength="16" placeholder="Nama Sorotan (maks 16)" style="flex:1.2;margin-bottom:0;" />
+      </div>
+      <textarea id="hlMediaIds" placeholder="ID Story aktif akan muncul di sini..." style="min-height:48px;"></textarea>
+      <button id="btnCreateHighlight" class="btn btn-purple">Jadikan Sorotan</button>
     </div>
   </div>
 
@@ -147,17 +218,14 @@
     <label>Username / User ID Target:</label>
     <div class="row">
       <input id="grabTarget" placeholder="username atau UID" style="flex:2;margin-bottom:0;" />
-      <input id="grabLimit" type="number" min="1" max="500" value="50" style="flex:0.8;margin-bottom:0;" title="Maksimal hasil" />
+      <input id="grabLimit" type="number" min="1" value="50" style="flex:0.8;margin-bottom:0;" title="Maksimal hasil" />
     </div>
     <button id="btnGrabFollowers" class="btn btn-blue" style="margin-bottom:8px;">Grab Followers</button>
     <label>Daftar User ID Target (Pemisah Baris):</label>
     <textarea id="uidList" placeholder="Hasil grab atau tempel daftar UID di sini..."></textarea>
-    <label>Delay Follow/Unfollow (detik):</label>
+    <label>Delay Grab / Follow (detik):</label>
     <input id="delayFollow" type="number" step="0.1" min="0" value="0.5" />
-    <div class="row">
-      <button id="btnFollowAll" class="btn btn-green" style="flex:1;">Follow Semua</button>
-      <button id="btnUnfollowAll" class="btn btn-orange" style="flex:1;">Unfollow Semua</button>
-    </div>
+    <button id="btnFollowAll" class="btn btn-green">Follow</button>
   </div>
 
   <!-- TAB 3: INBOX & GRUP -->
@@ -172,7 +240,7 @@
     </div>
     <label>Daftar Thread ID (Pemisah Baris):</label>
     <textarea id="threadList" placeholder="Thread ID hasil ambil inbox/grup..."></textarea>
-    <label>Pesan Teks / UID Anggota (untuk DM / Grup):</label>
+    <label>Pesan Teks / Nama Grup:</label>
     <input id="dmText" placeholder="Teks pesan (untuk Kirim DM)" />
     <input id="groupTitle" placeholder="Nama Grup (untuk Buat Grup Baru)" />
     <label>Delay Proses (detik):</label>
@@ -192,7 +260,7 @@
     <span>Riwayat Eksekusi:</span>
     <span id="clearLog">Bersihkan Log</span>
   </div>
-  <div id="logBox">[Sistem] Ekstensi IG siap.</div>
+  <div id="logBox">[Sistem] Side Panel IG siap.</div>
 
   <script src="popup.js"></script>
 </body>

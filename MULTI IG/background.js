@@ -80,7 +80,33 @@ async function igFetch(path, options = {}) {
   } catch {}
   if (!res.ok || (data && data.status && data.status !== "ok")) {
     const errMsg = data?.message || data?.error_title || data?.error || `HTTP ${res.status}`;
-    throw new Error(errMsg);
+    throw new Error(typeof errMsg === "object" ? JSON.stringify(errMsg) : errMsg);
+  }
+  return { status: res.status, data, raw, sess };
+}
+
+async function igWebFetch(path, options = {}) {
+  const sess = await getIgSession();
+  const webHeaders = {
+    "X-IG-App-ID": "936619743392459",
+    "X-Requested-With": "XMLHttpRequest",
+    "X-CSRFToken": sess.csrfToken,
+    ...(options.headers || {})
+  };
+  const res = await fetch("https://www.instagram.com" + path, {
+    method: options.method || "GET",
+    credentials: "include",
+    headers: webHeaders,
+    body: options.body
+  });
+  const raw = await res.text();
+  let data = null;
+  try {
+    data = JSON.parse(raw);
+  } catch {}
+  if (!res.ok || (data && data.status && data.status !== "ok")) {
+    const errMsg = data?.message || data?.error_title || data?.error || `HTTP ${res.status}`;
+    throw new Error(typeof errMsg === "object" ? JSON.stringify(errMsg) : errMsg);
   }
   return { status: res.status, data, raw, sess };
 }
@@ -108,13 +134,15 @@ async function getWebDtsg() {
               if (t) return t;
             }
           } catch {}
+          if (window.__DTSG_InitialData?.token) return window.__DTSG_InitialData.token;
           if (window.DTSGInitialData?.token) return window.DTSGInitialData.token;
-          const html = document.documentElement.innerHTML;
-          return (
-            html.match(/"DTSGInitialData",\s*\[\],\s*\{"token":"([^"]+)"/)?.[1] ||
-            html.match(/"token":"(NA[^"]+)"/)?.[1] ||
-            ""
-          );
+          const inp = document.querySelector('[name="fb_dtsg"]')?.value;
+          if (inp) return inp;
+          for (const s of document.querySelectorAll("script")) {
+            const m = s.textContent.match(/"token":"(NA[^"]+)"/) || s.textContent.match(/"token":"([^"]+)"/);
+            if (m && m[1]) return m[1];
+          }
+          return "";
         }
       });
       if (result) return result;
@@ -124,7 +152,6 @@ async function getWebDtsg() {
   const html = await res.text();
   const m =
     html.match(/"DTSGInitialData",\s*\[\],\s*\{"token":"([^"]+)"/) ||
-    html.match(/"DTSGInitData"[^}]*"token":"([^"]+)"/) ||
     html.match(/"token":"(NA[^"]+)"/);
   return m?.[1] || "";
 }
@@ -146,17 +173,47 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           func: async (bioText) => {
             try {
               const csrf = document.cookie.match(/csrftoken=([^;]+)/)?.[1] || "";
+              let ajaxRev = "1057928458";
+              try {
+                if (typeof require === "function") {
+                  ajaxRev = String(require("SiteData")?.server_revision || ajaxRev);
+                }
+              } catch {}
               const h = {
                 "X-IG-App-ID": "936619743392459",
+                "X-ASBD-ID": "129477",
+                "X-IG-WWW-Claim": sessionStorage.getItem("www-claim-v2") || "0",
+                "X-Instagram-AJAX": ajaxRev,
                 "X-Requested-With": "XMLHttpRequest",
                 "X-CSRFToken": csrf
               };
-              const fRes = await fetch("/api/v1/accounts/edit/web_form_data/", {
-                credentials: "include",
-                headers: h
-              });
-              const fJson = await fRes.json();
-              const fd = fJson?.form_data || {};
+              let fd = {};
+              try {
+                const fRes = await fetch("/api/v1/accounts/edit/web_form_data/", { credentials: "include", headers: h });
+                const fJson = await fRes.json();
+                fd = fJson?.form_data || {};
+              } catch {}
+              if (!fd.username) {
+                try {
+                  const cRes = await fetch("/api/v1/web/accounts/current_user/", { credentials: "include", headers: h });
+                  const cJson = await cRes.json();
+                  const u = cJson?.user || {};
+                  if (u.username) {
+                    fd.username = u.username;
+                    fd.first_name = u.full_name || u.username;
+                    fd.external_url = u.external_url || "";
+                  }
+                } catch {}
+              }
+              if (!fd.username) {
+                const html = document.documentElement.innerHTML;
+                const um = html.match(/"username":"([^"]+)"/);
+                const fm = html.match(/"full_name":"([^"]*)"/);
+                if (um?.[1]) {
+                  fd.username = um[1];
+                  fd.first_name = fm?.[1] || um[1];
+                }
+              }
 
               let dtsg = "";
               try {
@@ -164,24 +221,34 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
                   dtsg = require("DTSGInitialData")?.token || require("DTSGInitData")?.token || "";
                 }
               } catch {}
-              if (!dtsg) dtsg = window.DTSGInitialData?.token || "";
+              if (!dtsg) dtsg = window.__DTSG_InitialData?.token || window.DTSGInitialData?.token || "";
+              if (!dtsg) dtsg = document.querySelector('[name="fb_dtsg"]')?.value || "";
               if (!dtsg) {
-                const html = document.documentElement.innerHTML;
+                for (const sc of document.querySelectorAll("script")) {
+                  const m = sc.textContent.match(/"token":"(NA[^"]+)"/) || sc.textContent.match(/"token":"([^"]+)"/);
+                  if (m && m[1]) { dtsg = m[1]; break; }
+                }
+              }
+              if (!dtsg) {
+                const pHtml = await (await fetch("/accounts/edit/", { credentials: "include" })).text();
                 dtsg =
-                  html.match(/"DTSGInitialData",\s*\[\],\s*\{"token":"([^"]+)"/)?.[1] ||
-                  html.match(/"token":"(NA[^"]+)"/)?.[1] ||
+                  pHtml.match(/"DTSGInitialData",\s*\[\],\s*\{"token":"([^"]+)"/)?.[1] ||
+                  pHtml.match(/"token":"(NA[^"]+)"/)?.[1] ||
                   "";
               }
               let s = 0;
               for (let i = 0; i < dtsg.length; i++) s += dtsg.charCodeAt(i);
               const jazoest = dtsg ? "2" + s : "";
 
+              if (!fd.username) {
+                return { ok: false, error: "Gagal baca form profil (username kosong). Buka instagram.com/accounts/edit/ lalu coba lagi." };
+              }
               const body = new URLSearchParams({
                 biography: bioText,
                 chaining_enabled: "on",
                 external_url: fd.external_url || "",
                 first_name: fd.first_name || "",
-                username: fd.username || "",
+                username: fd.username,
                 jazoest,
                 fb_dtsg: dtsg
               });
@@ -203,7 +270,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
               }
               return {
                 ok: false,
-                error: eJson?.message?.errors?.[0] || (typeof eJson?.message === "object" ? JSON.stringify(eJson.message) : eJson?.message) || eRaw.slice(0, 200) || `HTTP ${eRes.status}`
+                error: eJson?.message?.errors?.[0] || (typeof eJson?.message === "object" ? JSON.stringify(eJson.message) : eJson?.message) || eRaw.slice(0, 250) || `HTTP ${eRes.status}`
               };
             } catch (err) {
               return { ok: false, error: err?.message || String(err) };
@@ -419,64 +486,100 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         return;
       }
 
-      if (type === "RESOLVE_USER_ID") {
-        let target = String(msg.target || "").trim().replace(/^@/, "");
-        if (/^\d+$/.test(target)) {
-          sendResponse({ ok: true, userId: target, username: target });
-          return;
+      if (type === "DETECT_MY_STORIES") {
+        let tabs = await chrome.tabs.query({ active: true, currentWindow: true, url: "*://www.instagram.com/*" });
+        if (!tabs || tabs.length === 0) {
+          tabs = await chrome.tabs.query({ url: "*://www.instagram.com/*" });
         }
-        const out = await igFetch(`/api/v1/users/web_profile_info/?username=${encodeURIComponent(target)}`);
-        const userId = out.data?.data?.user?.id;
-        if (!userId) throw new Error(`Username @${target} tidak ditemukan.`);
-        sendResponse({ ok: true, userId: String(userId), username: target });
-        return;
-      }
-
-      if (type === "GRAB_FOLLOWERS") {
-        const sess = await getIgSession();
-        const userId = String(msg.userId);
-        const maxTotal = Math.max(1, parseInt(msg.limit || "50", 10));
-        let maxId = "";
-        let list = [];
-        let page = 0;
-        while (list.length < maxTotal && page < 10) {
-          page++;
-          const q = new URLSearchParams({ count: "50" });
-          if (maxId) q.set("max_id", maxId);
-          const res = await fetch(`https://www.instagram.com/api/v1/friendships/${userId}/followers/?${q.toString()}`, {
-            credentials: "include",
-            headers: {
-              "X-IG-App-ID": "936619743392459",
-              "X-Requested-With": "XMLHttpRequest",
-              "X-CSRFToken": sess.csrfToken
+        let mediaIds = [];
+        if (tabs && tabs.length > 0) {
+          const [{ result }] = await chrome.scripting.executeScript({
+            target: { tabId: tabs[0].id },
+            world: "MAIN",
+            func: async () => {
+              try {
+                const csrf = document.cookie.match(/csrftoken=([^;]+)/)?.[1] || "";
+                const uid = document.cookie.match(/ds_user_id=(\d+)/)?.[1] || "";
+                if (!uid) return [];
+                const html = document.documentElement.innerHTML;
+                const dtsg = html.match(/"DTSGInitialData",\[\],\{"token":"([^"]+)"/)?.[1] || html.match(/"token":"(NA[^"]+)"/)?.[1] || "";
+                const lsd = html.match(/"LSD",\[\],\{"token":"([^"]+)"/)?.[1] || "";
+                const headers = {
+                  "X-IG-App-ID": "936619743392459",
+                  "X-ASBD-ID": "129477",
+                  "X-Requested-With": "XMLHttpRequest",
+                  "X-CSRFToken": csrf,
+                  "Content-Type": "application/x-www-form-urlencoded",
+                  "X-FB-Friendly-Name": "PolarisStoriesV3ReelPageStandaloneQuery"
+                };
+                if (lsd) headers["X-FB-LSD"] = lsd;
+                const p = new URLSearchParams({
+                  av: uid,
+                  __user: "0",
+                  __a: "1",
+                  dpr: "1",
+                  __comet_req: "7",
+                  fb_dtsg: dtsg,
+                  lsd,
+                  fb_api_caller_class: "RelayModern",
+                  fb_api_req_friendly_name: "PolarisStoriesV3ReelPageStandaloneQuery",
+                  server_timestamps: "true",
+                  variables: JSON.stringify({
+                    media_id: null,
+                    reel_ids_arr: [uid],
+                    __relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider: true
+                  }),
+                  doc_id: "28449850404637481"
+                });
+                const gRes = await fetch("https://www.instagram.com/graphql/query", {
+                  method: "POST",
+                  credentials: "include",
+                  headers,
+                  body: p
+                });
+                if (gRes.ok) {
+                  const gJson = await gRes.json();
+                  const items = gJson?.data?.xdt_api__v1__feed__reels_media?.reels_media?.[0]?.items || [];
+                  return items.map((it) => String(it.pk || it.id).split("_")[0]).filter(Boolean);
+                }
+              } catch {}
+              return [];
             }
           });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const data = await res.json();
-          const users = data?.users || [];
-          for (const u of users) {
-            const uId = u?.pk || u?.id;
-            if (uId && list.length < maxTotal) {
-              list.push({ id: String(uId), username: u.username || "" });
-            }
-          }
-          if (!data?.next_max_id || users.length === 0) break;
-          maxId = data.next_max_id;
-          await new Promise((r) => setTimeout(r, 1500));
+          if (Array.isArray(result)) mediaIds = result;
         }
-        sendResponse({ ok: true, users: list });
+        if (mediaIds.length === 0) {
+          const sess = await getIgSession();
+          const out = await igFetch(`/api/v1/feed/user/${sess.dsUserId}/story/`);
+          const items = out.data?.reel?.items || [];
+          mediaIds = items.map((it) => String(it.pk || it.id).split("_")[0]).filter(Boolean);
+        }
+        if (mediaIds.length === 0) throw new Error("Tidak ada Story aktif saat ini.");
+        sendResponse({ ok: true, mediaIds });
         return;
       }
 
-      if (type === "FOLLOW_ACTION") {
+      if (type === "CREATE_HIGHLIGHT") {
         const sess = await getIgSession();
-        const action = msg.action === "unfollow" ? "destroy" : "create";
-        const body = new URLSearchParams({
-          _uid: sess.dsUserId,
-          _uuid: sess.device.uuid,
-          user_id: String(msg.userId)
+        const mediaIds = (msg.mediaIds || []).map(String);
+        if (mediaIds.length === 0) throw new Error("Daftar ID Story kosong.");
+        const title = String(msg.title || "Highlights").slice(0, 16);
+        const cover = JSON.stringify({
+          media_id: mediaIds[0],
+          crop_rect: "[0.0,0.21830457,1.0,0.78094524]"
         });
-        const out = await igFetch(`/api/v1/friendships/${action}/${msg.userId}/`, {
+        const body = new URLSearchParams({
+          signed_body: "SIGNATURE." + JSON.stringify({
+            _uid: sess.dsUserId,
+            _uuid: sess.device.uuid,
+            creation_id: String(Date.now()),
+            media_ids: JSON.stringify(mediaIds),
+            cover,
+            source: "self_profile",
+            title
+          })
+        });
+        const out = await igFetch("/api/v1/highlights/create_reel/", {
           method: "POST",
           headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8" },
           body
@@ -485,20 +588,262 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         return;
       }
 
+      if (type === "RESOLVE_USER_ID") {
+        let target = String(msg.target || "").trim().replace(/^@/, "");
+        if (/^\d+$/.test(target)) {
+          sendResponse({ ok: true, userId: target, username: target });
+          return;
+        }
+        const sess = await getIgSession();
+        const reqHeaders = {
+          "X-IG-App-ID": "936619743392459",
+          "X-ASBD-ID": "129477",
+          "X-Requested-With": "XMLHttpRequest",
+          "X-CSRFToken": sess.csrfToken
+        };
+        let userId = "";
+        try {
+          const pRes = await fetch(`https://www.instagram.com/${encodeURIComponent(target)}/`, { credentials: "include" });
+          if (pRes.ok) {
+            const html = await pRes.text();
+            const esc = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const m =
+              html.match(/property="instapp:owner_user_id"\s+content="(\d+)"/i) ||
+              html.match(/instagram:\/\/user\?id=(\d+)/i) ||
+              html.match(/"owner_user_id":\s*"?(\d+)"?/i) ||
+              html.match(/"page_id"\s*:\s*"profilePage_(\d+)"/i) ||
+              html.match(new RegExp('"id"\\s*:\\s*"(\\d+)"[^}]{0,300}"username"\\s*:\\s*"' + esc + '"', "i")) ||
+              html.match(new RegExp('"pk"\\s*:\\s*"(\\d+)"[^}]{0,300}"username"\\s*:\\s*"' + esc + '"', "i"));
+            if (m?.[1]) userId = m[1];
+          }
+        } catch {}
+        if (!userId) {
+          try {
+            const r = await fetch(`https://www.instagram.com/api/v1/users/web_profile_info/?username=${encodeURIComponent(target)}`, { credentials: "include", headers: reqHeaders });
+            if (r.ok) {
+              const j = await r.json();
+              userId = String(j?.data?.user?.id || j?.data?.user?.pk || "");
+            }
+          } catch {}
+        }
+        if (!userId) {
+          try {
+            const r = await fetch(`https://www.instagram.com/api/v1/users/search/?q=${encodeURIComponent(target)}&count=10`, { credentials: "include", headers: reqHeaders });
+            if (r.ok) {
+              const j = await r.json();
+              const found = (j.users || []).find((u) => u?.username?.toLowerCase() === target.toLowerCase());
+              if (found) userId = String(found.pk || found.id || "");
+            }
+          } catch {}
+        }
+        if (!userId) throw new Error(`Username @${target} tidak ditemukan.`);
+        sendResponse({ ok: true, userId, username: target });
+        return;
+      }
+
+      if (type === "GRAB_FOLLOWERS_PAGE") {
+        const sess = await getIgSession();
+        const userId = String(msg.userId);
+        const reqHeaders = {
+          "X-IG-App-ID": "936619743392459",
+          "X-ASBD-ID": "129477",
+          "X-Requested-With": "XMLHttpRequest",
+          "X-CSRFToken": sess.csrfToken
+        };
+        if (msg.mode === "gql") {
+          const gAfter = msg.cursor || "";
+          const gRes = await fetch(
+            `https://www.instagram.com/graphql/query/?query_hash=c76146de99bb02f6415203be841dd25a&variables=${encodeURIComponent(JSON.stringify({ id: userId, include_reel: false, fetch_mutual: false, first: 50, after: gAfter }))}`,
+            { credentials: "include", headers: reqHeaders }
+          );
+          if (gRes.status === 429) { sendResponse({ ok: false, rateLimit: true, error: "Rate limit (429)" }); return; }
+          if (!gRes.ok) throw new Error(`HTTP ${gRes.status}`);
+          const gData = await gRes.json();
+          const edge = gData?.data?.user?.edge_followed_by;
+          const uids = [];
+          for (const ed of (edge?.edges || [])) {
+            if (ed?.node?.id) uids.push(String(ed.node.id));
+          }
+          const nextCursor = (edge?.page_info?.has_next_page && edge?.page_info?.end_cursor) ? edge.page_info.end_cursor : "";
+          sendResponse({ ok: true, uids, nextCursor, mode: "gql" });
+          return;
+        }
+
+        const q = new URLSearchParams({ count: "50" });
+        if (msg.cursor) q.set("max_id", msg.cursor);
+        const res = await fetch(`https://www.instagram.com/api/v1/friendships/${userId}/followers/?${q.toString()}`, {
+          credentials: "include",
+          headers: reqHeaders
+        });
+        if (res.status === 429) { sendResponse({ ok: false, rateLimit: true, error: "Rate limit (429)" }); return; }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rawBody = await res.text();
+        if (rawBody.includes("<!DOCTYPE") || rawBody.includes("<html")) {
+          throw new Error("Instagram mengembalikan HTML (cek login/checkpoint).");
+        }
+        const data = JSON.parse(rawBody);
+        const users = data?.users || [];
+        if (users.length === 0 && !msg.cursor) {
+          const gRes = await fetch(
+            `https://www.instagram.com/graphql/query/?query_hash=c76146de99bb02f6415203be841dd25a&variables=${encodeURIComponent(JSON.stringify({ id: userId, include_reel: false, fetch_mutual: false, first: 50, after: "" }))}`,
+            { credentials: "include", headers: reqHeaders }
+          );
+          if (gRes.ok) {
+            const gData = await gRes.json();
+            const edge = gData?.data?.user?.edge_followed_by;
+            const uids = [];
+            for (const ed of (edge?.edges || [])) {
+              if (ed?.node?.id) uids.push(String(ed.node.id));
+            }
+            const nextCursor = (edge?.page_info?.has_next_page && edge?.page_info?.end_cursor) ? edge.page_info.end_cursor : "";
+            sendResponse({ ok: true, uids, nextCursor, mode: "gql" });
+            return;
+          }
+        }
+        const uids = [];
+        for (const u of users) {
+          const uId = u?.pk || u?.id || u?.pk_id;
+          if (uId) uids.push(String(uId));
+        }
+        const nextCursor = data?.next_max_id || "";
+        sendResponse({ ok: true, uids, nextCursor, mode: "rest" });
+        return;
+      }
+
+      if (type === "FOLLOW_ACTION") {
+        let targetRaw = String(msg.userId || "").trim().replace(/^@/, "");
+        if (!/^\d+$/.test(targetRaw)) {
+          const sess = await getIgSession();
+          const r = await fetch(`https://www.instagram.com/api/v1/users/web_profile_info/?username=${encodeURIComponent(targetRaw)}`, {
+            credentials: "include",
+            headers: { "X-IG-App-ID": "936619743392459", "X-ASBD-ID": "129477", "X-Requested-With": "XMLHttpRequest", "X-CSRFToken": sess.csrfToken }
+          });
+          if (r.ok) {
+            const j = await r.json();
+            targetRaw = String(j?.data?.user?.id || j?.data?.user?.pk || "");
+          }
+        }
+        if (!/^\d+$/.test(targetRaw)) throw new Error(`Target tidak valid: ${msg.userId}`);
+
+        let tabs = await chrome.tabs.query({ active: true, currentWindow: true, url: "*://www.instagram.com/*" });
+        if (!tabs || tabs.length === 0) {
+          tabs = await chrome.tabs.query({ url: "*://www.instagram.com/*" });
+        }
+        if (!tabs || tabs.length === 0) {
+          throw new Error("Buka tab instagram.com terlebih dahulu untuk menjalankan Follow.");
+        }
+        const [{ result }] = await chrome.scripting.executeScript({
+          target: { tabId: tabs[0].id },
+          world: "MAIN",
+          args: [targetRaw],
+          func: async (uid) => {
+            try {
+              const csrf = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/)?.[1] || "";
+              const viewerId = document.cookie.match(/(?:^|;\s*)ds_user_id=([^;]+)/)?.[1] || "";
+              const html = document.documentElement.innerHTML;
+              const getVal = (reg, def) => { const m = html.match(reg); return m ? m[1] : def; };
+              const dtsg = getVal(/"DTSGInitialData",\[\],\{"token":"([^"]+)"/, getVal(/["']token["']:["'](NA[^"']+)["']/, document.querySelector('input[name="fb_dtsg"]')?.value || ""));
+              const lsd = getVal(/"LSD",\[\],\{"token":"([^"]+)"/, document.querySelector('input[name="lsd"]')?.value || "");
+              const hs = getVal(/"haste_session":"([^"]+)"/, "20703.HYP:instagram_web_pkg.2.1...0");
+              const rev = getVal(/"rev":(\d+)/, getVal(/"server_revision":(\d+)/, "1046928129"));
+              const hsi = getVal(/"hsi":"([^"]+)"/, "");
+              const s = getVal(/"s":"([^"]+)"/, "");
+              const spinR = getVal(/"spin_r":(\d+)/, rev);
+              const spinB = getVal(/"spin_b":"([^"]+)"/, "trunk");
+              const spinT = getVal(/"spin_t":(\d+)/, String(Math.floor(Date.now() / 1000)));
+              const dyn = getVal(/"dyn":"([^"]+)"/, "");
+              const csr = getVal(/"csr":"([^"]+)"/, "");
+              let jazoest = "26125";
+              if (dtsg) { let sum = 0; for (let j = 0; j < dtsg.length; j++) sum += dtsg.charCodeAt(j); jazoest = "2" + sum; }
+
+              const reqHeaders = {
+                "X-CSRFToken": csrf,
+                "X-IG-App-ID": "936619743392459",
+                "X-ASBD-ID": "129477",
+                "X-FB-Friendly-Name": "usePolarisFollowMutation",
+                "X-Requested-With": "XMLHttpRequest",
+                "Accept": "*/*",
+                "Content-Type": "application/x-www-form-urlencoded"
+              };
+              if (lsd) reqHeaders["X-FB-LSD"] = lsd;
+
+              const payload = new URLSearchParams();
+              payload.append("av", viewerId);
+              payload.append("__user", "0");
+              payload.append("__a", "1");
+              payload.append("__req", Math.floor(Math.random() * 30 + 10).toString(36));
+              payload.append("__hs", hs);
+              payload.append("dpr", "1");
+              payload.append("__ccg", "GOOD");
+              payload.append("__rev", rev);
+              if (s) payload.append("__s", s);
+              if (hsi) payload.append("__hsi", hsi);
+              if (dyn) payload.append("__dyn", dyn);
+              if (csr) payload.append("__csr", csr);
+              payload.append("__comet_req", "29");
+              payload.append("fb_dtsg", dtsg);
+              payload.append("jazoest", jazoest);
+              if (lsd) payload.append("lsd", lsd);
+              payload.append("__spin_r", spinR);
+              payload.append("__spin_b", spinB);
+              payload.append("__spin_t", spinT);
+              payload.append("__jssesw", "1");
+              payload.append("fb_api_caller_class", "RelayModern");
+              payload.append("fb_api_req_friendly_name", "usePolarisFollowMutation");
+              payload.append("variables", JSON.stringify({
+                target_user_id: uid,
+                container_module: "profile",
+                nav_chain: "PolarisFeedRoot:feedPage:2:topnav-link,PolarisProfilePostsTabRoot:profilePage:3:unexpected"
+              }));
+              payload.append("server_timestamps", "true");
+              payload.append("doc_id", "7275591572570580");
+
+              const fRes = await fetch(window.location.origin + "/graphql/query", {
+                method: "POST",
+                headers: reqHeaders,
+                body: payload.toString(),
+                credentials: "include"
+              });
+              const rawBody = await fRes.text();
+              if (rawBody.includes("<!DOCTYPE") || rawBody.includes("<html")) {
+                return { ok: false, error: "Server mengembalikan HTML (cek checkpoint/login)." };
+              }
+              const fData = JSON.parse(rawBody);
+              if (fData?.spam === true) return { ok: false, error: "Action Block / Spam" };
+              const resData = fData?.data?.xdt_create_friendship;
+              if (resData?.friendship_status?.following) {
+                return { ok: true, note: resData.username ? `(@${resData.username})` : "" };
+              }
+              if (resData?.friendship_status?.outgoing_request) {
+                return { ok: true, note: `(Requested${resData.username ? " @" + resData.username : ""})` };
+              }
+              if (fData?.errors?.length) {
+                return { ok: false, error: fData.errors[0].message || JSON.stringify(fData.errors[0]) };
+              }
+              return { ok: false, error: fData?.message || "Status tidak berubah" };
+            } catch (e) {
+              return { ok: false, error: e?.message || String(e) };
+            }
+          }
+        });
+        sendResponse(result || { ok: false, error: "Gagal eksekusi Follow di tab IG" });
+        return;
+      }
+
       if (type === "GET_INBOX") {
         if (msg.folder === "friends") {
           const sess = await getIgSession();
-          const out = await igFetch(`/api/v1/friendships/${sess.dsUserId}/following/?count=50`);
+          const out = await igWebFetch(`/api/v1/friendships/${sess.dsUserId}/following/?count=50`);
           const threads = (out.data?.users || []).map((u) => ({
-            thread_id: "uid:" + String(u.pk),
-            title: u.username || String(u.pk),
+            thread_id: "uid:" + String(u.pk || u.id),
+            title: u.username || String(u.pk || u.id),
             is_group: false
           }));
           sendResponse({ ok: true, threads });
           return;
         }
         const folder = msg.folder === "pending" ? "pending_inbox" : "inbox";
-        const out = await igFetch(`/api/v1/direct_v2/${folder}/?limit=20`);
+        const out = await igWebFetch(`/api/v1/direct_v2/${folder}/?limit=20`);
         const threads = (out.data?.inbox?.threads || []).map((th) => ({
           thread_id: String(th.thread_id),
           title: th.thread_title || "Tanpa Judul",
@@ -509,15 +854,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       }
 
       if (type === "APPROVE_THREAD") {
-        const sess = await getIgSession();
-        const body = new URLSearchParams({
-          _uid: sess.dsUserId,
-          _uuid: sess.device.uuid
-        });
-        const out = await igFetch(`/api/v1/direct_v2/threads/${msg.threadId}/approve/`, {
+        const out = await igWebFetch(`/api/v1/direct_v2/threads/${msg.threadId}/approve/`, {
           method: "POST",
-          headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8" },
-          body
+          headers: { "Content-Type": "application/x-www-form-urlencoded" }
         });
         sendResponse({ ok: true, data: out.data });
         return;
@@ -577,16 +916,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       }
 
       if (type === "CREATE_GROUP") {
-        const sess = await getIgSession();
+        const cleanUids = msg.uids.map((u) => String(u).replace(/^uid:/, ""));
         const body = new URLSearchParams({
-          _uid: sess.dsUserId,
-          _uuid: sess.device.uuid,
-          recipient_users: JSON.stringify(msg.uids.map(String)),
+          recipient_users: JSON.stringify(cleanUids),
           thread_title: String(msg.title || "Grup Baru")
         });
-        const out = await igFetch("/api/v1/direct_v2/create_group_thread/", {
+        const out = await igWebFetch("/api/v1/direct_v2/create_group_thread/", {
           method: "POST",
-          headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8" },
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body
         });
         sendResponse({ ok: true, threadId: out.data?.thread_id || "", data: out.data });
@@ -594,15 +931,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       }
 
       if (type === "ADD_TO_GROUP") {
-        const sess = await getIgSession();
+        const cleanUids = msg.uids.map((u) => String(u).replace(/^uid:/, ""));
         const body = new URLSearchParams({
-          _uid: sess.dsUserId,
-          _uuid: sess.device.uuid,
-          user_ids: JSON.stringify(msg.uids.map(String))
+          user_ids: JSON.stringify(cleanUids)
         });
-        const out = await igFetch(`/api/v1/direct_v2/threads/${msg.threadId}/add_user/`, {
+        const out = await igWebFetch(`/api/v1/direct_v2/threads/${msg.threadId}/add_user/`, {
           method: "POST",
-          headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8" },
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body
         });
         sendResponse({ ok: true, data: out.data });
@@ -610,15 +945,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       }
 
       if (type === "LEAVE_GROUP") {
-        const sess = await getIgSession();
-        const body = new URLSearchParams({
-          _uid: sess.dsUserId,
-          _uuid: sess.device.uuid
-        });
-        const out = await igFetch(`/api/v1/direct_v2/threads/${msg.threadId}/leave/`, {
+        const out = await igWebFetch(`/api/v1/direct_v2/threads/${msg.threadId}/leave/`, {
           method: "POST",
-          headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8" },
-          body
+          headers: { "Content-Type": "application/x-www-form-urlencoded" }
         });
         sendResponse({ ok: true, data: out.data });
         return;
