@@ -486,6 +486,177 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         return;
       }
 
+      if (type === "UPLOAD_VIDEO_STORY") {
+        const sess = await getIgSession();
+        const videoBlob = base64ToBlob(msg.videoBase64);
+        const thumbBlob = base64ToBlob(msg.thumbBase64);
+        const uploadId = String(Date.now());
+        const rand = Math.floor(1000000000 + Math.random() * 8999999999);
+        const uploadName = `${uploadId}_0_${rand}`;
+        const waterfallId = crypto.randomUUID();
+        const w = msg.width || 720;
+        const h = msg.height || 1280;
+        const duration = Number(msg.duration || 5);
+
+        const ruploadParams = JSON.stringify({
+          extract_cover_frame: "1",
+          content_tags: "has-overlay",
+          for_album: "1",
+          retry_context: JSON.stringify({ num_step_auto_retry: 0, num_reupload: 0, num_step_manual_retry: 0 }),
+          media_type: "2",
+          xsharing_user_ids: JSON.stringify([sess.dsUserId]),
+          upload_id: uploadId,
+          upload_media_duration_ms: String(Math.round(duration * 1000)),
+          upload_media_width: String(w),
+          upload_media_height: String(h)
+        });
+
+        const initHeaders = {
+          ...sess.headers,
+          "x-instagram-rupload-params": ruploadParams,
+          "x_fb_video_waterfall_id": waterfallId
+        };
+        const initRes = await fetch(`https://i.instagram.com/rupload_igvideo/${uploadName}`, {
+          method: "GET",
+          credentials: "omit",
+          headers: initHeaders
+        });
+        if (!initRes.ok) throw new Error(`Init video upload gagal (HTTP ${initRes.status})`);
+
+        const upRes = await fetch(`https://i.instagram.com/rupload_igvideo/${uploadName}`, {
+          method: "POST",
+          credentials: "omit",
+          headers: {
+            ...initHeaders,
+            "offset": "0",
+            "x-entity-name": uploadName,
+            "x-entity-length": String(videoBlob.size),
+            "content-type": "application/octet-stream",
+            "x-entity-type": "video/mp4"
+          },
+          body: videoBlob
+        });
+        const upRaw = await upRes.text();
+        let upJson = null;
+        try { upJson = JSON.parse(upRaw); } catch {}
+        if (!upRes.ok || (upJson?.status && upJson.status !== "ok")) {
+          throw new Error(upJson?.message || `Upload video gagal (HTTP ${upRes.status})`);
+        }
+
+        // Upload cover thumbnail using same uploadId
+        const thumbName = `${uploadId}_0_${Math.floor(1000000000 + Math.random() * 8999999999)}`;
+        const thumbParams = JSON.stringify({
+          media_type: "1",
+          xsharing_user_ids: "[]",
+          upload_id: uploadId
+        });
+        await fetch(`https://i.instagram.com/rupload_igphoto/${thumbName}`, {
+          method: "POST",
+          credentials: "omit",
+          headers: {
+            ...sess.headers,
+            "content-type": "application/octet-stream",
+            "x-entity-type": "image/jpeg",
+            "x-entity-name": thumbName,
+            "x-entity-length": String(thumbBlob.size),
+            "offset": "0",
+            "x-instagram-rupload-params": thumbParams
+          },
+          body: thumbBlob
+        });
+
+        const ts = Math.floor(Date.now() / 1000);
+        const cfgParams = {
+          _uid: sess.dsUserId,
+          _uuid: sess.device.uuid,
+          _csrftoken: sess.csrfToken,
+          device_id: sess.device.androidId,
+          composition_id: crypto.randomUUID(),
+          upload_id: uploadId,
+          source_type: "3",
+          configure_mode: "1",
+          creation_surface: "camera",
+          capture_type: "normal",
+          original_media_type: "video",
+          camera_position: "back",
+          client_timestamp: String(ts),
+          client_shared_at: String(ts - 7),
+          timezone_offset: "25200",
+          length: duration,
+          clips: [{ length: duration, source_type: "3", camera_position: "back" }],
+          audio_muted: false,
+          poster_frame_index: 0,
+          supported_capabilities_new: JSON.stringify([
+            { name: "SUPPORTED_SDK_VERSIONS", value: "133.0,134.0,135.0,136.0,137.0,138.0,139.0,140.0,141.0,142.0" }
+          ]),
+          device: {
+            manufacturer: "samsung",
+            model: "SM-S918B",
+            android_version: 33,
+            android_release: "13"
+          },
+          extra: {
+            source_width: w,
+            source_height: h
+          }
+        };
+        if (msg.linkUrl) {
+          const cleanUrl = /^https?:\/\//i.test(msg.linkUrl) ? msg.linkUrl : "https://" + msg.linkUrl;
+          await igFetch("/api/v1/media/validate_reel_url/", {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8" },
+            body: new URLSearchParams({
+              url: cleanUrl,
+              _uid: sess.dsUserId,
+              _uuid: sess.device.uuid
+            })
+          });
+          const tapModels = [
+            {
+              x: 0.5,
+              y: 0.5,
+              z: 0,
+              width: 1.0,
+              height: 1.0,
+              rotation: 0.0,
+              type: "story_link",
+              is_sticker: true,
+              selected_index: 0,
+              tap_state: 0,
+              link_type: "web",
+              url: cleanUrl,
+              tap_state_str_id: "link_sticker_default"
+            }
+          ];
+          cfgParams.tap_models = JSON.stringify(tapModels);
+          cfgParams.story_sticker_ids = "link_sticker_default";
+        }
+
+        const cfgBody = new URLSearchParams({
+          signed_body: "SIGNATURE." + JSON.stringify(cfgParams)
+        });
+
+        let cfgOut = null;
+        for (let attempt = 0; attempt < 12; attempt++) {
+          await new Promise((r) => setTimeout(r, attempt === 0 ? 2500 : 5000));
+          try {
+            cfgOut = await igFetch("/api/v1/media/configure_to_story/?video=1", {
+              method: "POST",
+              headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8" },
+              body: cfgBody
+            });
+            break;
+          } catch (e) {
+            if (String(e.message).includes("Transcode not finished yet") && attempt < 11) {
+              continue;
+            }
+            throw e;
+          }
+        }
+        sendResponse({ ok: true, data: cfgOut?.data });
+        return;
+      }
+
       if (type === "DETECT_MY_STORIES") {
         let tabs = await chrome.tabs.query({ active: true, currentWindow: true, url: "*://www.instagram.com/*" });
         if (!tabs || tabs.length === 0) {

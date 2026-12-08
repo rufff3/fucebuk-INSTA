@@ -196,19 +196,28 @@ function prepareStoryImage(file, linkUrl, linkText, iconFront, iconBack, colorTo
           const x0 = -pillW / 2;
           const y0 = -pillH / 2;
           const rad = pillH / 2;
-          const sp = Math.max(0.05, Math.min(0.95, (parseFloat(splitPct) || 50) / 100));
+          const pct = Math.max(0, Math.min(100, isNaN(parseFloat(splitPct)) ? 50 : parseFloat(splitPct)));
+          const cLeft = colorTop || "#ff4d88";
+          const cRight = colorBottom || "#9c27b0";
 
-          // Shadow luar + gradasi diagonal pojok kanan atas ke pojok kiri bawah
+          // Shadow luar + gradasi kiri ke kanan (0% = full kiri, 100% = full kanan)
           ctx.save();
           ctx.shadowColor = "rgba(0,0,0,0.38)";
           ctx.shadowBlur = Math.round(fontSize * 0.55);
           ctx.shadowOffsetY = Math.round(fontSize * 0.16);
-          const bgGrd = ctx.createLinearGradient(18, y0, -18, y0 + pillH);
-          bgGrd.addColorStop(0, colorTop || "#ff4d88");
-          bgGrd.addColorStop(Math.max(0, sp - 0.12), colorTop || "#ff4d88");
-          bgGrd.addColorStop(Math.min(1, sp + 0.12), colorBottom || "#9c27b0");
-          bgGrd.addColorStop(1, colorBottom || "#9c27b0");
-          ctx.fillStyle = bgGrd;
+          if (pct <= 0) {
+            ctx.fillStyle = cLeft;
+          } else if (pct >= 100) {
+            ctx.fillStyle = cRight;
+          } else {
+            const sp = 1 - pct / 100;
+            const bgGrd = ctx.createLinearGradient(x0, -14, x0 + pillW, 14);
+            bgGrd.addColorStop(0, cLeft);
+            bgGrd.addColorStop(Math.max(0, sp - 0.1), cLeft);
+            bgGrd.addColorStop(Math.min(1, sp + 0.1), cRight);
+            bgGrd.addColorStop(1, cRight);
+            ctx.fillStyle = bgGrd;
+          }
           ctx.beginPath();
           ctx.roundRect(x0, y0, pillW, pillH, rad);
           ctx.fill();
@@ -325,10 +334,54 @@ document.getElementById("btnChangePfp").onclick = async function () {
   this.textContent = "Ganti Foto Profil";
 };
 
-// 3. Upload Story
+function prepareVideoStory(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const vid = document.createElement("video");
+    vid.preload = "metadata";
+    vid.muted = true;
+    vid.onloadeddata = () => {
+      vid.currentTime = Math.min(0.2, vid.duration || 0);
+    };
+    vid.onseeked = async () => {
+      try {
+        const w = vid.videoWidth || 720;
+        const h = vid.videoHeight || 1280;
+        const duration = vid.duration || 5;
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(vid, 0, 0, w, h);
+        const thumbBase64 = canvas.toDataURL("image/jpeg", 0.85);
+        URL.revokeObjectURL(url);
+
+        const buf = await file.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = "";
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        const videoBase64 = "data:video/mp4;base64," + btoa(bin);
+        resolve({ videoBase64, thumbBase64, width: w, height: h, duration });
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        reject(err);
+      }
+    };
+    vid.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("File video tidak valid atau format tidak didukung (gunakan MP4)."));
+    };
+    vid.src = url;
+  });
+}
+
+// 3. Upload Story (Foto & Video)
 document.getElementById("btnUploadStory").onclick = async function () {
   const file = document.getElementById("storyFile").files?.[0];
-  if (!file) return catatLog("Pilih file gambar story terlebih dahulu.", "PERINGATAN");
+  if (!file) return catatLog("Pilih file gambar atau video MP4 terlebih dahulu.", "PERINGATAN");
   const linkUrl = document.getElementById("storyLinkUrl").value.trim();
   const linkText = document.getElementById("storyLinkText").value.trim();
   const iconFront = document.getElementById("storyIconFront").value;
@@ -339,10 +392,18 @@ document.getElementById("btnUploadStory").onclick = async function () {
   this.disabled = true;
   this.textContent = "Mengunggah...";
   try {
-    const imgData = await prepareStoryImage(file, linkUrl, linkText, iconFront, iconBack, colorTop, colorBottom, splitPct);
-    const res = await sendMsg({ type: "UPLOAD_STORY", ...imgData, linkUrl, linkText });
-    if (res.ok) catatLog(linkUrl ? `Story + Stiker Link berhasil diupload (${linkUrl}).` : "Story foto berhasil diupload.", "SUKSES");
-    else catatLog(`Gagal upload story: ${res.error}`, "GAGAL");
+    if (file.type.startsWith("video/")) {
+      catatLog("Menyiapkan & mengunggah Story Video MP4...", "INFO");
+      const vidData = await prepareVideoStory(file);
+      const res = await sendMsg({ type: "UPLOAD_VIDEO_STORY", ...vidData, linkUrl, linkText });
+      if (res.ok) catatLog(linkUrl ? `Story Video + Link berhasil diupload (${linkUrl}).` : "Story Video berhasil diupload.", "SUKSES");
+      else catatLog(`Gagal upload Story Video: ${res.error}`, "GAGAL");
+    } else {
+      const imgData = await prepareStoryImage(file, linkUrl, linkText, iconFront, iconBack, colorTop, colorBottom, splitPct);
+      const res = await sendMsg({ type: "UPLOAD_STORY", ...imgData, linkUrl, linkText });
+      if (res.ok) catatLog(linkUrl ? `Story + Stiker Link berhasil diupload (${linkUrl}).` : "Story foto berhasil diupload.", "SUKSES");
+      else catatLog(`Gagal upload story: ${res.error}`, "GAGAL");
+    }
   } catch (e) {
     catatLog(e.message, "GAGAL");
   }

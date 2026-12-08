@@ -140,8 +140,8 @@
     </div>
 
     <div>
-      <label>Upload Story Foto + Stiker Link Kustom:</label>
-      <input id="storyFile" type="file" accept="image/*" />
+      <label>Upload Story (Foto / Video MP4) + Stiker Link:</label>
+      <input id="storyFile" type="file" accept="image/*,video/mp4,video/*" />
       <input id="storyLinkUrl" placeholder="URL Link Story (contoh: https://contoh.com)" />
       <input id="storyLinkText" placeholder="Kata-kata di stiker (contoh: en ligne ici)" />
       <div class="row" style="margin-bottom:4px;">
@@ -188,17 +188,18 @@
           </select>
         </div>
       </div>
-      <label>Warna Stiker (Atas &amp; Bawah):</label>
       <div class="row" style="margin-bottom:4px;">
         <div style="flex:1;">
-          <input id="storyColorTop" type="color" value="#ff4d88" style="height:28px;padding:2px;margin-bottom:0;cursor:pointer;" title="Warna Kanan Atas" />
+          <label>Warna Kiri:</label>
+          <input id="storyColorTop" type="color" value="#ff4d88" style="height:28px;padding:2px;margin-bottom:0;cursor:pointer;" title="Warna Sebelah Kiri" />
         </div>
         <div style="flex:1;">
-          <input id="storyColorBottom" type="color" value="#9c27b0" style="height:28px;padding:2px;margin-bottom:0;cursor:pointer;" title="Warna Kiri Bawah" />
+          <label>Warna Kanan:</label>
+          <input id="storyColorBottom" type="color" value="#9c27b0" style="height:28px;padding:2px;margin-bottom:0;cursor:pointer;" title="Warna Sebelah Kanan" />
         </div>
       </div>
-      <label style="display:flex;justify-content:space-between;"><span>Geser Batas Warna:</span><b id="storySplitVal">50%</b></label>
-      <input id="storyColorSplit" type="range" min="10" max="90" step="5" value="50" style="padding:0;margin-bottom:8px;" />
+      <label style="display:flex;justify-content:space-between;"><span>Geser Batas Warna (0%=Kiri, 100%=Kanan):</span><b id="storySplitVal">50%</b></label>
+      <input id="storyColorSplit" type="range" min="0" max="100" step="5" value="50" style="padding:0;margin-bottom:8px;" />
       <button id="btnUploadStory" class="btn btn-green">Upload Story</button>
     </div>
 
