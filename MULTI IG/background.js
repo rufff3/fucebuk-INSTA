@@ -672,9 +672,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
                 const csrf = document.cookie.match(/csrftoken=([^;]+)/)?.[1] || "";
                 const uid = document.cookie.match(/ds_user_id=(\d+)/)?.[1] || "";
                 if (!uid) return [];
+                let dtsg = "";
+                let lsd = "";
+                try {
+                  if (typeof require === "function") {
+                    dtsg = require("DTSGInitialData")?.token || require("DTSGInitData")?.token || "";
+                    lsd = require("LSD")?.token || "";
+                  }
+                } catch {}
                 const html = document.documentElement.innerHTML;
-                const dtsg = html.match(/"DTSGInitialData",\[\],\{"token":"([^"]+)"/)?.[1] || html.match(/"token":"(NA[^"]+)"/)?.[1] || "";
-                const lsd = html.match(/"LSD",\[\],\{"token":"([^"]+)"/)?.[1] || "";
+                if (!dtsg) dtsg = window.__DTSG_InitialData?.token || window.DTSGInitialData?.token || html.match(/"DTSGInitialData",\[\],\{"token":"([^"]+)"/)?.[1] || html.match(/"token":"(NA[^"]+)"/)?.[1] || "";
+                if (!lsd) lsd = window.LSD?.token || html.match(/"LSD",\[\],\{"token":"([^"]+)"/)?.[1] || "";
                 const headers = {
                   "X-IG-App-ID": "936619743392459",
                   "X-ASBD-ID": "129477",
@@ -721,9 +729,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         }
         if (mediaIds.length === 0) {
           const sess = await getIgSession();
-          const out = await igFetch(`/api/v1/feed/user/${sess.dsUserId}/story/`);
-          const items = out.data?.reel?.items || [];
-          mediaIds = items.map((it) => String(it.pk || it.id).split("_")[0]).filter(Boolean);
+          try {
+            const out1 = await igFetch(`/api/v1/feed/user/${sess.dsUserId}/reel_media/`);
+            const items1 = out1.data?.items || [];
+            mediaIds = items1.map((it) => String(it.pk || it.id).split("_")[0]).filter(Boolean);
+          } catch {}
+          if (mediaIds.length === 0) {
+            const out2 = await igFetch(`/api/v1/feed/user/${sess.dsUserId}/story/`);
+            const items2 = out2.data?.reel?.items || [];
+            mediaIds = items2.map((it) => String(it.pk || it.id).split("_")[0]).filter(Boolean);
+          }
         }
         if (mediaIds.length === 0) throw new Error("Tidak ada Story aktif saat ini.");
         sendResponse({ ok: true, mediaIds });
@@ -998,129 +1013,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           }
         });
         sendResponse(result || { ok: false, error: "Gagal eksekusi Follow di tab IG" });
-        return;
-      }
-
-      if (type === "GET_INBOX") {
-        if (msg.folder === "friends") {
-          const sess = await getIgSession();
-          const out = await igWebFetch(`/api/v1/friendships/${sess.dsUserId}/following/?count=50`);
-          const threads = (out.data?.users || []).map((u) => ({
-            thread_id: "uid:" + String(u.pk || u.id),
-            title: u.username || String(u.pk || u.id),
-            is_group: false
-          }));
-          sendResponse({ ok: true, threads });
-          return;
-        }
-        const folder = msg.folder === "pending" ? "pending_inbox" : "inbox";
-        const out = await igWebFetch(`/api/v1/direct_v2/${folder}/?limit=20`);
-        const threads = (out.data?.inbox?.threads || []).map((th) => ({
-          thread_id: String(th.thread_id),
-          title: th.thread_title || "Tanpa Judul",
-          is_group: Boolean(th.is_group)
-        }));
-        sendResponse({ ok: true, threads });
-        return;
-      }
-
-      if (type === "APPROVE_THREAD") {
-        const out = await igWebFetch(`/api/v1/direct_v2/threads/${msg.threadId}/approve/`, {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" }
-        });
-        sendResponse({ ok: true, data: out.data });
-        return;
-      }
-
-      if (type === "SEND_DM") {
-        const sess = await getIgSession();
-        const targetRaw = String(msg.threadId || "").trim();
-        const cleanId = targetRaw.startsWith("uid:") ? targetRaw.slice(4) : targetRaw;
-        const dtsg = await getWebDtsg();
-        const offlineId = (BigInt(Date.now()) * 1000000n + BigInt(Math.floor(Math.random() * 1000000))).toString();
-        const vars = {
-          ig_thread_igid: targetRaw.startsWith("uid:") ? null : cleanId,
-          offline_threading_id: offlineId,
-          recipient_igids: targetRaw.startsWith("uid:") ? [cleanId] : [],
-          replied_to_client_context: null,
-          replied_to_item_id: null,
-          reply_to_message_id: null,
-          sampled: null,
-          text: { sensitive_string_value: String(msg.text || "") },
-          mentions: [],
-          mentioned_user_ids: [],
-          commands: null,
-          forwarded_from_thread_id: null,
-          is_forwarded_from_own_message: null,
-          send_attribution: "igd_web_chat_tab:in_thread"
-        };
-        const pBody = new URLSearchParams();
-        pBody.append("av", sess.dsUserId);
-        pBody.append("__d", "www");
-        pBody.append("__user", "0");
-        pBody.append("__a", "1");
-        pBody.append("dpr", "1");
-        pBody.append("fb_dtsg", dtsg);
-        pBody.append("__spin_b", "trunk");
-        pBody.append("__spin_t", Math.floor(Date.now() / 1000).toString());
-        pBody.append("fb_api_caller_class", "RelayModern");
-        pBody.append("fb_api_req_friendly_name", "IGDirectTextSendMutation");
-        pBody.append("server_timestamps", "true");
-        pBody.append("variables", JSON.stringify(vars));
-        pBody.append("doc_id", "26911679871773184");
-
-        const resSend = await fetch("https://www.instagram.com/api/graphql", {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: pBody
-        });
-        if (!resSend.ok) throw new Error(`HTTP ${resSend.status}`);
-        const resJson = await resSend.json();
-        if (resJson?.data?.xig_direct_text_send_with_slide_messaging_response) {
-          sendResponse({ ok: true, data: resJson });
-        } else {
-          throw new Error(resJson?.errors?.[0]?.message || "Gagal kirim DM via Web GraphQL");
-        }
-        return;
-      }
-
-      if (type === "CREATE_GROUP") {
-        const cleanUids = msg.uids.map((u) => String(u).replace(/^uid:/, ""));
-        const body = new URLSearchParams({
-          recipient_users: JSON.stringify(cleanUids),
-          thread_title: String(msg.title || "Grup Baru")
-        });
-        const out = await igWebFetch("/api/v1/direct_v2/create_group_thread/", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body
-        });
-        sendResponse({ ok: true, threadId: out.data?.thread_id || "", data: out.data });
-        return;
-      }
-
-      if (type === "ADD_TO_GROUP") {
-        const cleanUids = msg.uids.map((u) => String(u).replace(/^uid:/, ""));
-        const body = new URLSearchParams({
-          user_ids: JSON.stringify(cleanUids)
-        });
-        const out = await igWebFetch(`/api/v1/direct_v2/threads/${msg.threadId}/add_user/`, {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body
-        });
-        sendResponse({ ok: true, data: out.data });
-        return;
-      }
-
-      if (type === "LEAVE_GROUP") {
-        const out = await igWebFetch(`/api/v1/direct_v2/threads/${msg.threadId}/leave/`, {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" }
-        });
-        sendResponse({ ok: true, data: out.data });
         return;
       }
 

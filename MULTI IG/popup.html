@@ -24,12 +24,9 @@
     }
     .rbChar { display: inline-block; animation: rbBlink 1.1s linear infinite; }
     h3 {
-      margin: 0 0 10px 0;
-      text-align: center;
-      font-size: 15px;
+      margin: 0;
+      font-size: 13px;
       font-weight: 800;
-      border-bottom: 1px solid #2f2f42;
-      padding-bottom: 8px;
     }
     .tabs { display: flex; gap: 5px; margin-bottom: 10px; }
     .tab-btn {
@@ -106,17 +103,17 @@
 </head>
 <body>
   <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #2f2f42;padding-bottom:6px;margin-bottom:8px;">
-    <h3 id="rainbowTitle" style="margin:0;border:none;padding:0;font-size:13px;text-align:left;"></h3>
+    <h3 id="rainbowTitle"></h3>
     <button id="btnOpenSidePanel" style="background:#2a2a3b;color:#01cdfe;border:1px solid #3c3c52;border-radius:4px;padding:3px 7px;font-size:10px;cursor:pointer;font-weight:bold;">Side Panel</button>
   </div>
 
   <div class="tabs">
-    <button class="tab-btn active" data-tab="tabProfil">Profil &amp; Story</button>
-    <button class="tab-btn" data-tab="tabFollow">Follower &amp; Follow</button>
-    <button class="tab-btn" data-tab="tabDm">Inbox &amp; Grup</button>
+    <button class="tab-btn active" data-tab="tabProfil">Profil</button>
+    <button class="tab-btn" data-tab="tabStory">Story</button>
+    <button class="tab-btn" data-tab="tabFollow">Grab &amp; Follow</button>
   </div>
 
-  <!-- TAB 1: PROFIL & STORY -->
+  <!-- TAB 1: PROFIL -->
   <div id="tabProfil" class="tab-panel active">
     <div class="section">
       <label>Bio Profil:</label>
@@ -133,13 +130,16 @@
       </div>
     </div>
 
-    <div class="section">
+    <div>
       <label>Ganti Foto Profil (Pilih Gambar):</label>
       <input id="pfpFile" type="file" accept="image/*" />
       <button id="btnChangePfp" class="btn btn-purple">Ganti Foto Profil</button>
     </div>
+  </div>
 
-    <div>
+  <!-- TAB 2: STORY -->
+  <div id="tabStory" class="tab-panel">
+    <div class="section">
       <label>Upload Story (Foto / Video MP4) + Stiker Link:</label>
       <input id="storyFile" type="file" accept="image/*,video/mp4,video/*" />
       <input id="storyLinkUrl" placeholder="URL Link Story (contoh: https://contoh.com)" />
@@ -203,7 +203,7 @@
       <button id="btnUploadStory" class="btn btn-green">Upload Story</button>
     </div>
 
-    <div class="section" style="border-top:1px solid #2a2a3a;padding-top:8px;margin-top:8px;border-bottom:none;margin-bottom:0;">
+    <div>
       <label>Jadikan Story Menjadi Sorotan (Highlight):</label>
       <div class="row">
         <button id="btnDetectStory" class="btn btn-blue" style="flex:1;">Deteksi Story Saya</button>
@@ -214,7 +214,7 @@
     </div>
   </div>
 
-  <!-- TAB 2: FOLLOWER & FOLLOW -->
+  <!-- TAB 3: GRAB & FOLLOW -->
   <div id="tabFollow" class="tab-panel">
     <label>Username / User ID Target:</label>
     <div class="row">
@@ -229,39 +229,11 @@
     <button id="btnFollowAll" class="btn btn-green">Follow</button>
   </div>
 
-  <!-- TAB 3: INBOX & GRUP -->
-  <div id="tabDm" class="tab-panel">
-    <div class="row">
-      <select id="inboxFolder" style="flex:1;margin-bottom:0;">
-        <option value="inbox">Inbox Utama</option>
-        <option value="pending">Permintaan Pesan (Pending)</option>
-        <option value="friends">Teman / Following (Untuk DM)</option>
-      </select>
-      <button id="btnGetInbox" class="btn btn-blue" style="flex:1;">Ambil Target</button>
-    </div>
-    <label>Daftar Thread ID (Pemisah Baris):</label>
-    <textarea id="threadList" placeholder="Thread ID hasil ambil inbox/grup..."></textarea>
-    <label>Pesan Teks / Nama Grup:</label>
-    <input id="dmText" placeholder="Teks pesan (untuk Kirim DM)" />
-    <input id="groupTitle" placeholder="Nama Grup (untuk Buat Grup Baru)" />
-    <label>Delay Proses (detik):</label>
-    <input id="delayDm" type="number" step="0.1" min="0" value="0.5" />
-    <div class="row">
-      <button id="btnApproveThreads" class="btn btn-green" style="flex:1;">Terima Pending</button>
-      <button id="btnSendDm" class="btn btn-blue" style="flex:1;">Kirim DM</button>
-    </div>
-    <div class="row">
-      <button id="btnCreateGroup" class="btn btn-purple" style="flex:1;">Buat Grup</button>
-      <button id="btnAddGroup" class="btn btn-green" style="flex:1;">Add ke Grup</button>
-      <button id="btnLeaveGroup" class="btn btn-orange" style="flex:1;">Keluar Grup</button>
-    </div>
-  </div>
-
   <div class="log-head">
     <span>Riwayat Eksekusi:</span>
     <span id="clearLog">Bersihkan Log</span>
   </div>
-  <div id="logBox">[Sistem] Side Panel IG siap.</div>
+  <div id="logBox">[Sistem] Ekstensi IG siap.</div>
 
   <script src="popup.js"></script>
 </body>

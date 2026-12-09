@@ -156,6 +156,101 @@ function getStickerTheme(bgKey) {
   return themes[bgKey] || themes.pink_lavender;
 }
 
+async function buildStickerOverlay(w, h, linkUrl, linkText, iconFront, iconBack, colorTop, colorBottom, splitPct) {
+  const ov = document.createElement("canvas");
+  ov.width = w;
+  ov.height = h;
+  if (!linkUrl) return ov;
+  const ctx = ov.getContext("2d");
+  const label = (linkText || linkUrl.replace(/^https?:\/\//, "")).slice(0, 42);
+  const fontSize = Math.max(20, Math.round(w * 0.048));
+  ctx.font = `900 ${fontSize}px 'Segoe UI', Arial, sans-serif`;
+  const textW = ctx.measureText(label).width;
+
+  const hasFront = iconFront && iconFront !== "none";
+  const hasBack = iconBack && iconBack !== "none";
+  const frontSize = hasFront ? Math.round(fontSize * 1.10) : 0;
+  const backSize = hasBack ? Math.round(fontSize * 1.10) : 0;
+  const gapF = hasFront ? Math.round(fontSize * 0.18) : 0;
+  const gapB = hasBack ? Math.round(fontSize * 0.18) : 0;
+
+  const totalContentW = frontSize + gapF + textW + gapB + backSize;
+  const padX = Math.round(fontSize * 0.75);
+  const pillW = Math.min(Math.round(w * 0.9), totalContentW + padX * 2);
+  const pillH = Math.round(fontSize * 2.05);
+  const cx = Math.round(w * 0.5);
+  const cy = Math.round(h * 0.55);
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.065);
+
+  const x0 = -pillW / 2;
+  const y0 = -pillH / 2;
+  const rad = pillH / 2;
+  const pct = Math.max(0, Math.min(100, isNaN(parseFloat(splitPct)) ? 50 : parseFloat(splitPct)));
+  const cLeft = colorTop || "#ff4d88";
+  const cRight = colorBottom || "#9c27b0";
+
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.38)";
+  ctx.shadowBlur = Math.round(fontSize * 0.55);
+  ctx.shadowOffsetY = Math.round(fontSize * 0.16);
+  if (pct <= 0) {
+    ctx.fillStyle = cLeft;
+  } else if (pct >= 100) {
+    ctx.fillStyle = cRight;
+  } else {
+    const sp = 1 - pct / 100;
+    const bgGrd = ctx.createLinearGradient(x0, -14, x0 + pillW, 14);
+    bgGrd.addColorStop(0, cLeft);
+    bgGrd.addColorStop(Math.max(0, sp - 0.1), cLeft);
+    bgGrd.addColorStop(Math.min(1, sp + 0.1), cRight);
+    bgGrd.addColorStop(1, cRight);
+    ctx.fillStyle = bgGrd;
+  }
+  ctx.beginPath();
+  ctx.roundRect(x0, y0, pillW, pillH, rad);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.lineWidth = Math.max(3, Math.round(fontSize * 0.14));
+  ctx.strokeStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.roundRect(x0, y0, pillW, pillH, rad);
+  ctx.stroke();
+
+  ctx.lineWidth = Math.max(1.5, Math.round(fontSize * 0.05));
+  ctx.strokeStyle = "rgba(255,255,255,0.65)";
+  ctx.beginPath();
+  ctx.roundRect(x0 + 5, y0 + 5, pillW - 10, pillH - 10, rad - 5);
+  ctx.stroke();
+
+  let curX = -totalContentW / 2;
+  const frontSvg = hasFront ? await loadSvgImage(iconFront) : null;
+  const backSvg = hasBack ? await loadSvgImage(iconBack) : null;
+  if (hasFront) {
+    drawBadgeIcon(ctx, iconFront, curX + frontSize / 2, 0, frontSize, frontSvg);
+    curX += frontSize + gapF;
+  }
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(4, Math.round(fontSize * 0.22));
+  ctx.strokeStyle = "#4a0040";
+  ctx.strokeText(label, curX, 1);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(label, curX, 1);
+  curX += textW + gapB;
+
+  if (hasBack) {
+    drawBadgeIcon(ctx, iconBack, curX + backSize / 2, 0, backSize, backSvg);
+  }
+  ctx.restore();
+  return ov;
+}
+
 function prepareStoryImage(file, linkUrl, linkText, iconFront, iconBack, colorTop, colorBottom, splitPct) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -169,98 +264,10 @@ function prepareStoryImage(file, linkUrl, linkText, iconFront, iconBack, colorTo
         canvas.height = h;
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, w, h);
-
         if (linkUrl) {
-          const label = (linkText || linkUrl.replace(/^https?:\/\//, "")).slice(0, 42);
-          const fontSize = Math.max(20, Math.round(w * 0.048));
-          ctx.font = `900 ${fontSize}px 'Segoe UI', Arial, sans-serif`;
-          const textW = ctx.measureText(label).width;
-
-          const hasFront = iconFront && iconFront !== "none";
-          const hasBack = iconBack && iconBack !== "none";
-          const frontSize = hasFront ? Math.round(fontSize * 1.10) : 0;
-          const backSize = hasBack ? Math.round(fontSize * 1.10) : 0;
-          const gapF = hasFront ? Math.round(fontSize * 0.18) : 0;
-          const gapB = hasBack ? Math.round(fontSize * 0.18) : 0;
-
-          const totalContentW = frontSize + gapF + textW + gapB + backSize;
-          const padX = Math.round(fontSize * 0.75);
-          const pillW = Math.min(Math.round(w * 0.9), totalContentW + padX * 2);
-          const pillH = Math.round(fontSize * 2.05);
-          const cx = Math.round(w * 0.5);
-          const cy = Math.round(h * 0.55);
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.rotate(-0.065);
-
-          const x0 = -pillW / 2;
-          const y0 = -pillH / 2;
-          const rad = pillH / 2;
-          const pct = Math.max(0, Math.min(100, isNaN(parseFloat(splitPct)) ? 50 : parseFloat(splitPct)));
-          const cLeft = colorTop || "#ff4d88";
-          const cRight = colorBottom || "#9c27b0";
-
-          // Shadow luar + gradasi kiri ke kanan (0% = full kiri, 100% = full kanan)
-          ctx.save();
-          ctx.shadowColor = "rgba(0,0,0,0.38)";
-          ctx.shadowBlur = Math.round(fontSize * 0.55);
-          ctx.shadowOffsetY = Math.round(fontSize * 0.16);
-          if (pct <= 0) {
-            ctx.fillStyle = cLeft;
-          } else if (pct >= 100) {
-            ctx.fillStyle = cRight;
-          } else {
-            const sp = 1 - pct / 100;
-            const bgGrd = ctx.createLinearGradient(x0, -14, x0 + pillW, 14);
-            bgGrd.addColorStop(0, cLeft);
-            bgGrd.addColorStop(Math.max(0, sp - 0.1), cLeft);
-            bgGrd.addColorStop(Math.min(1, sp + 0.1), cRight);
-            bgGrd.addColorStop(1, cRight);
-            ctx.fillStyle = bgGrd;
-          }
-          ctx.beginPath();
-          ctx.roundRect(x0, y0, pillW, pillH, rad);
-          ctx.fill();
-          ctx.restore();
-
-          // Border putih luar & dalam
-          ctx.lineWidth = Math.max(3, Math.round(fontSize * 0.14));
-          ctx.strokeStyle = "#ffffff";
-          ctx.beginPath();
-          ctx.roundRect(x0, y0, pillW, pillH, rad);
-          ctx.stroke();
-
-          ctx.lineWidth = Math.max(1.5, Math.round(fontSize * 0.05));
-          ctx.strokeStyle = "rgba(255,255,255,0.65)";
-          ctx.beginPath();
-          ctx.roundRect(x0 + 5, y0 + 5, pillW - 10, pillH - 10, rad - 5);
-          ctx.stroke();
-
-          let curX = -totalContentW / 2;
-          const frontSvg = hasFront ? await loadSvgImage(iconFront) : null;
-          const backSvg = hasBack ? await loadSvgImage(iconBack) : null;
-          if (hasFront) {
-            drawBadgeIcon(ctx, iconFront, curX + frontSize / 2, 0, frontSize, frontSvg);
-            curX += frontSize + gapF;
-          }
-
-          ctx.textAlign = "left";
-          ctx.textBaseline = "middle";
-          ctx.lineJoin = "round";
-          ctx.lineWidth = Math.max(4, Math.round(fontSize * 0.22));
-          ctx.strokeStyle = "#4a0040";
-          ctx.strokeText(label, curX, 1);
-          ctx.fillStyle = "#ffffff";
-          ctx.fillText(label, curX, 1);
-          curX += textW + gapB;
-
-          if (hasBack) {
-            drawBadgeIcon(ctx, iconBack, curX + backSize / 2, 0, backSize, backSvg);
-          }
-
-          ctx.restore();
+          const ov = await buildStickerOverlay(w, h, linkUrl, linkText, iconFront, iconBack, colorTop, colorBottom, splitPct);
+          ctx.drawImage(ov, 0, 0);
         }
-
         resolve({
           imageBase64: canvas.toDataURL("image/jpeg", 0.92),
           width: w,
@@ -334,42 +341,108 @@ document.getElementById("btnChangePfp").onclick = async function () {
   this.textContent = "Ganti Foto Profil";
 };
 
-function prepareVideoStory(file) {
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error("Gagal konversi video"));
+    r.readAsDataURL(blob);
+  });
+}
+
+function prepareVideoStory(file, linkUrl, linkText, iconFront, iconBack, colorTop, colorBottom, splitPct) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const vid = document.createElement("video");
-    vid.preload = "metadata";
-    vid.muted = true;
-    vid.onloadeddata = () => {
-      vid.currentTime = Math.min(0.2, vid.duration || 0);
-    };
-    vid.onseeked = async () => {
+    vid.preload = "auto";
+    vid.playsInline = true;
+
+    vid.onloadedmetadata = async () => {
       try {
-        const w = vid.videoWidth || 720;
-        const h = vid.videoHeight || 1280;
+        const w = (vid.videoWidth || 720) & ~1;
+        const h = (vid.videoHeight || 1280) & ~1;
         const duration = vid.duration || 5;
+        const mp4Mime = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4"].find((m) =>
+          typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(m)
+        );
+
+        if (!linkUrl || !mp4Mime) {
+          vid.currentTime = Math.min(0.2, duration);
+          vid.onseeked = async () => {
+            const c = document.createElement("canvas");
+            c.width = w;
+            c.height = h;
+            c.getContext("2d").drawImage(vid, 0, 0, w, h);
+            const thumbBase64 = c.toDataURL("image/jpeg", 0.85);
+            URL.revokeObjectURL(url);
+            const videoBase64 = await blobToBase64(file);
+            resolve({ videoBase64, thumbBase64, width: w, height: h, duration });
+          };
+          return;
+        }
+
+        const overlay = await buildStickerOverlay(w, h, linkUrl, linkText, iconFront, iconBack, colorTop, colorBottom, splitPct);
         const canvas = document.createElement("canvas");
         canvas.width = w;
         canvas.height = h;
         const ctx = canvas.getContext("2d");
-        ctx.drawImage(vid, 0, 0, w, h);
-        const thumbBase64 = canvas.toDataURL("image/jpeg", 0.85);
-        URL.revokeObjectURL(url);
 
-        const buf = await file.arrayBuffer();
-        const bytes = new Uint8Array(buf);
-        let bin = "";
-        const chunk = 0x8000;
-        for (let i = 0; i < bytes.length; i += chunk) {
-          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-        }
-        const videoBase64 = "data:video/mp4;base64," + btoa(bin);
-        resolve({ videoBase64, thumbBase64, width: w, height: h, duration });
+        // Silent audio routing so audio is recorded without playing aloud
+        let audioCtx = null;
+        let audioDest = null;
+        try {
+          audioCtx = new AudioContext();
+          const srcNode = audioCtx.createMediaElementSource(vid);
+          audioDest = audioCtx.createMediaStreamDestination();
+          srcNode.connect(audioDest);
+        } catch {}
+
+        const canvasStream = canvas.captureStream(30);
+        const tracks = [...canvasStream.getVideoTracks()];
+        if (audioDest) tracks.push(...audioDest.stream.getAudioTracks());
+        const combined = new MediaStream(tracks);
+
+        const chunks = [];
+        const rec = new MediaRecorder(combined, { mimeType: mp4Mime, videoBitsPerSecond: 3500000 });
+        rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+
+        let thumbBase64 = "";
+        let rafId = 0;
+        const renderFrame = () => {
+          ctx.drawImage(vid, 0, 0, w, h);
+          ctx.drawImage(overlay, 0, 0);
+          if (!thumbBase64) thumbBase64 = canvas.toDataURL("image/jpeg", 0.85);
+          if (!vid.paused && !vid.ended) {
+            rafId = requestAnimationFrame(renderFrame);
+          }
+        };
+
+        rec.onstop = async () => {
+          cancelAnimationFrame(rafId);
+          URL.revokeObjectURL(url);
+          if (audioCtx) audioCtx.close().catch(() => {});
+          try {
+            const mp4Blob = new Blob(chunks, { type: "video/mp4" });
+            const videoBase64 = await blobToBase64(mp4Blob);
+            resolve({ videoBase64, thumbBase64, width: w, height: h, duration });
+          } catch (e) {
+            reject(e);
+          }
+        };
+
+        vid.onended = () => {
+          if (rec.state !== "inactive") rec.stop();
+        };
+
+        rec.start(250);
+        await vid.play();
+        renderFrame();
       } catch (err) {
         URL.revokeObjectURL(url);
         reject(err);
       }
     };
+
     vid.onerror = () => {
       URL.revokeObjectURL(url);
       reject(new Error("File video tidak valid atau format tidak didukung (gunakan MP4)."));
@@ -378,7 +451,7 @@ function prepareVideoStory(file) {
   });
 }
 
-// 3. Upload Story (Foto & Video)
+// 3. Upload Story (Foto & Video + Stiker Link)
 document.getElementById("btnUploadStory").onclick = async function () {
   const file = document.getElementById("storyFile").files?.[0];
   if (!file) return catatLog("Pilih file gambar atau video MP4 terlebih dahulu.", "PERINGATAN");
@@ -393,10 +466,11 @@ document.getElementById("btnUploadStory").onclick = async function () {
   this.textContent = "Mengunggah...";
   try {
     if (file.type.startsWith("video/")) {
-      catatLog("Menyiapkan & mengunggah Story Video MP4...", "INFO");
-      const vidData = await prepareVideoStory(file);
+      catatLog(linkUrl ? "Merender stiker link ke video MP4 (mohon tunggu sesuai durasi video)..." : "Menyiapkan Story Video MP4...", "INFO");
+      const vidData = await prepareVideoStory(file, linkUrl, linkText, iconFront, iconBack, colorTop, colorBottom, splitPct);
+      catatLog("Mengunggah video Story ke Instagram...", "INFO");
       const res = await sendMsg({ type: "UPLOAD_VIDEO_STORY", ...vidData, linkUrl, linkText });
-      if (res.ok) catatLog(linkUrl ? `Story Video + Link berhasil diupload (${linkUrl}).` : "Story Video berhasil diupload.", "SUKSES");
+      if (res.ok) catatLog(linkUrl ? `Story Video + Stiker Link berhasil diupload (${linkUrl}).` : "Story Video berhasil diupload.", "SUKSES");
       else catatLog(`Gagal upload Story Video: ${res.error}`, "GAGAL");
     } else {
       const imgData = await prepareStoryImage(file, linkUrl, linkText, iconFront, iconBack, colorTop, colorBottom, splitPct);
@@ -552,122 +626,6 @@ document.getElementById("btnFollowAll").onclick = async function () {
   isFollowing = false;
   this.textContent = "Follow";
   this.style.background = "";
-};
-
-// 6. Get Inbox / Pending / Friends
-document.getElementById("btnGetInbox").onclick = async function () {
-  const folder = document.getElementById("inboxFolder").value;
-  this.disabled = true;
-  this.textContent = "Mengambil...";
-  const res = await sendMsg({ type: "GET_INBOX", folder });
-  if (res.ok) {
-    const ids = res.threads.map((t) => t.thread_id);
-    document.getElementById("threadList").value = ids.join("\n");
-    catatLog(`Berhasil mengambil ${ids.length} target dari ${folder}.`, "SUKSES");
-  } else {
-    catatLog(`Gagal ambil ${folder}: ${res.error}`, "GAGAL");
-  }
-  this.disabled = false;
-  this.textContent = "Ambil Target";
-};
-
-// 7. Approve Pending Threads
-document.getElementById("btnApproveThreads").onclick = async function () {
-  const tids = document.getElementById("threadList").value.trim().split("\n").map((x) => x.trim()).filter(Boolean);
-  if (!tids.length) return catatLog("Daftar Thread ID masih kosong.", "PERINGATAN");
-  const delayMs = getDelayMs("delayDm");
-  this.disabled = true;
-  this.textContent = "Memproses...";
-  let suk = 0, fail = 0;
-  for (let i = 0; i < tids.length; i++) {
-    const res = await sendMsg({ type: "APPROVE_THREAD", threadId: tids[i] });
-    if (res.ok) { suk++; catatLog(`[${i + 1}/${tids.length}] Thread ${tids[i]} diterima.`, "SUKSES"); }
-    else { fail++; catatLog(`[${i + 1}/${tids.length}] Gagal terima ${tids[i]}: ${res.error}`, "GAGAL"); }
-    if (i < tids.length - 1 && delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
-  }
-  catatLog(`[REKAP TERIMA] Total: ${tids.length} | Sukses: ${suk} | Gagal: ${fail}`, "INFO");
-  this.disabled = false;
-  this.textContent = "Terima Pending";
-};
-
-// 8. Send DM
-document.getElementById("btnSendDm").onclick = async function () {
-  const tids = document.getElementById("threadList").value.trim().split("\n").map((x) => x.trim()).filter(Boolean);
-  const text = document.getElementById("dmText").value.trim();
-  if (!tids.length || !text) return catatLog("Isi Thread ID / UID dan Teks Pesan terlebih dahulu.", "PERINGATAN");
-  const delayMs = getDelayMs("delayDm");
-  this.disabled = true;
-  this.textContent = "Mengirim...";
-  let suk = 0, fail = 0;
-  for (let i = 0; i < tids.length; i++) {
-    const res = await sendMsg({ type: "SEND_DM", threadId: tids[i], text });
-    if (res.ok) { suk++; catatLog(`[${i + 1}/${tids.length}] DM terkirim ke ${tids[i]}.`, "SUKSES"); }
-    else { fail++; catatLog(`[${i + 1}/${tids.length}] Gagal DM ke ${tids[i]}: ${res.error}`, "GAGAL"); }
-    if (i < tids.length - 1 && delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
-  }
-  catatLog(`[REKAP DM] Total: ${tids.length} | Sukses: ${suk} | Gagal: ${fail}`, "INFO");
-  this.disabled = false;
-  this.textContent = "Kirim DM";
-};
-
-// 9. Create Group
-document.getElementById("btnCreateGroup").onclick = async function () {
-  const uids = document.getElementById("uidList").value.trim().split("\n").map((x) => x.trim()).filter(Boolean);
-  const title = document.getElementById("groupTitle").value.trim() || "Grup IG";
-  if (uids.length < 2) return catatLog("Isi minimal 2 UID di tab Follower & Follow (Daftar UID) untuk membuat grup.", "PERINGATAN");
-  this.disabled = true;
-  this.textContent = "Membuat...";
-  const res = await sendMsg({ type: "CREATE_GROUP", uids, title });
-  if (res.ok) {
-    catatLog(`Grup "${title}" berhasil dibuat (ID: ${res.threadId}).`, "SUKSES");
-    if (res.threadId) {
-      const box = document.getElementById("threadList");
-      box.value = (box.value.trim() ? box.value.trim() + "\n" : "") + res.threadId;
-    }
-  } else {
-    catatLog(`Gagal buat grup: ${res.error}`, "GAGAL");
-  }
-  this.disabled = false;
-  this.textContent = "Buat Grup";
-};
-
-// 10. Add to Group
-document.getElementById("btnAddGroup").onclick = async function () {
-  const tids = document.getElementById("threadList").value.trim().split("\n").map((x) => x.trim()).filter(Boolean);
-  const uids = document.getElementById("uidList").value.trim().split("\n").map((x) => x.trim()).filter(Boolean);
-  if (!tids.length || !uids.length) return catatLog("Isi Thread ID grup dan Daftar UID terlebih dahulu.", "PERINGATAN");
-  const delayMs = getDelayMs("delayDm");
-  this.disabled = true;
-  this.textContent = "Menambah...";
-  let suk = 0, fail = 0;
-  for (let i = 0; i < tids.length; i++) {
-    const res = await sendMsg({ type: "ADD_TO_GROUP", threadId: tids[i], uids });
-    if (res.ok) { suk++; catatLog(`[${i + 1}/${tids.length}] Berhasil add ${uids.length} UID ke grup ${tids[i]}.`, "SUKSES"); }
-    else { fail++; catatLog(`[${i + 1}/${tids.length}] Gagal add ke grup ${tids[i]}: ${res.error}`, "GAGAL"); }
-    if (i < tids.length - 1 && delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
-  }
-  catatLog(`[REKAP ADD GRUP] Total: ${tids.length} | Sukses: ${suk} | Gagal: ${fail}`, "INFO");
-  this.disabled = false;
-  this.textContent = "Add ke Grup";
-};
-
-// 11. Leave Group
-document.getElementById("btnLeaveGroup").onclick = async function () {
-  const tids = document.getElementById("threadList").value.trim().split("\n").map((x) => x.trim()).filter(Boolean);
-  if (!tids.length) return catatLog("Daftar Thread ID grup masih kosong.", "PERINGATAN");
-  const delayMs = getDelayMs("delayDm");
-  this.disabled = true;
-  this.textContent = "Keluar...";
-  let suk = 0, fail = 0;
-  for (let i = 0; i < tids.length; i++) {
-    const res = await sendMsg({ type: "LEAVE_GROUP", threadId: tids[i] });
-    if (res.ok) { suk++; catatLog(`[${i + 1}/${tids.length}] Berhasil keluar dari grup ${tids[i]}.`, "SUKSES"); }
-    else { fail++; catatLog(`[${i + 1}/${tids.length}] Gagal keluar dari grup ${tids[i]}: ${res.error}`, "GAGAL"); }
-    if (i < tids.length - 1 && delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
-  }
-  catatLog(`[REKAP KELUAR GRUP] Total: ${tids.length} | Sukses: ${suk} | Gagal: ${fail}`, "INFO");
-  this.disabled = false;
-  this.textContent = "Keluar Grup";
 };
 
 const splitInp = document.getElementById("storyColorSplit");
