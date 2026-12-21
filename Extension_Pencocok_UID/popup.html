@@ -157,6 +157,108 @@
       box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4);
     }
 
+    /* Switch Mode Ganti Cookies */
+    .toggle-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-left: 3px solid var(--accent-blue);
+      transition: border-color 0.3s;
+    }
+
+    .toggle-card.active-mode {
+      border-left-color: var(--accent-green);
+    }
+
+    .toggle-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .toggle-title-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .toggle-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .toggle-mode-badge {
+      font-size: 9px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+
+    .badge-mode-sandi {
+      background: rgba(37, 99, 235, 0.15);
+      color: #60a5fa;
+      border: 1px solid rgba(96, 165, 250, 0.3);
+    }
+
+    .badge-mode-cookie {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+
+    .toggle-desc {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 40px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: #334155;
+      transition: .3s;
+      border-radius: 22px;
+    }
+
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 16px;
+      width: 16px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: .3s;
+      border-radius: 50%;
+    }
+
+    input:checked + .slider {
+      background-color: var(--accent-green);
+    }
+
+    input:checked + .slider:before {
+      transform: translateX(18px);
+    }
+
     .input-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -179,6 +281,7 @@
       padding: 5px 6px;
       border-radius: 4px;
       border: 1px dashed var(--border-color);
+      min-height: 48px;
     }
 
     .input-desc code {
@@ -208,7 +311,7 @@
 
     textarea {
       width: 100%;
-      height: 85px;
+      height: 90px;
       background-color: var(--bg-input);
       border: 1px solid var(--border-color);
       color: #e2e8f0;
@@ -315,10 +418,25 @@
       <img src="icon32.png" alt="Logo" class="header-logo">
       <h3 class="header-title">PARSER & PENCOCOK AKUN</h3>
     </div>
-    <span class="header-tag">PRO v1.2</span>
+    <span class="header-tag">PRO v1.3</span>
   </div>
 
   <div id="panel-status"></div>
+
+  <!-- Saklar Pilihan Mode -->
+  <div class="card toggle-card" id="card-mode-toggle">
+    <div class="toggle-info">
+      <div class="toggle-title-box">
+        <span class="toggle-title">Mode Ganti / Perbarui Cookies</span>
+        <span id="badge-mode-status" class="toggle-mode-badge badge-mode-sandi">MATI</span>
+      </div>
+      <span class="toggle-desc" id="desc-mode-status">Mati: Kolom kanan pencocok sandi | Nyala: Kolom kanan perbarui cookies</span>
+    </div>
+    <label class="switch">
+      <input type="checkbox" id="toggle-mode-cookies">
+      <span class="slider"></span>
+    </label>
+  </div>
 
   <div class="card">
     <div class="label-title">
@@ -333,30 +451,30 @@
   </div>
 
   <div class="input-grid">
-    <!-- Kolom Kiri: Data Utama / Mentah -->
+    <!-- Kolom Kiri -->
     <div class="card input-card">
       <div class="label-title">
-        <span>Data Utama (Sesi Aktif)</span>
-        <span class="badge-tag badge-primary">Wajib</span>
+        <span id="label-col-left">Data Utama (Sesi Aktif)</span>
+        <span class="badge-tag badge-primary" id="badge-col-left">Utama</span>
       </div>
-      <div class="input-desc">
-        Data yang diproses. Jika ditumpuk dengan data 2FA lama, baris berkuki otomatis diprioritaskan.<br>
+      <div class="input-desc" id="desc-col-left">
+        Data yang diproses. Jika ditumpuk data 2FA, baris berkuki diprioritaskan.<br>
         <b>Format:</b> <code>UID|Sandi|Cookies</code>, <code>UID|Sandi|2FA</code>, atau Cookie mentah.
       </div>
-      <textarea id="input-cookies" placeholder="Paste data akun per baris...&#10;1000123|sandiSalah|sb=...; c_user=1000123;&#10;1000123|sandiLama|2FAKEY123"></textarea>
+      <textarea id="input-cookies" placeholder="Paste data kiri di sini..."></textarea>
     </div>
 
-    <!-- Kolom Kanan: Data Referensi Benar -->
+    <!-- Kolom Kanan -->
     <div class="card input-card">
       <div class="label-title">
-        <span>Data Referensi Benar</span>
-        <span class="badge-tag badge-secondary">Opsional</span>
+        <span id="label-col-right">Data Referensi Benar</span>
+        <span class="badge-tag badge-secondary" id="badge-col-right">Opsional</span>
       </div>
-      <div class="input-desc">
+      <div class="input-desc" id="desc-col-right">
         Pencocok sandi valid berdasarkan UID. Cookie lama diabaikan.<br>
         <b>Format:</b> <code>UID|Sandi_Benar</code> atau baris akun lengkap.
       </div>
-      <textarea id="input-ref" placeholder="(Opsional) Data dengan sandi benar...&#10;1000123|SandiBenarValid&#10;1000124|SandiBenarValid|cookie_mati"></textarea>
+      <textarea id="input-ref" placeholder="(Opsional) Data kolom kanan..."></textarea>
     </div>
   </div>
 
@@ -377,7 +495,7 @@
     </div>
     <div class="stat-pill">
       <span id="val-matched" class="stat-number color-matched">0</span>
-      <span class="stat-label">Sandi Cocok</span>
+      <span id="label-stat-matched" class="stat-label">Sandi Cocok</span>
     </div>
   </div>
 
